@@ -319,7 +319,51 @@ window.SPANGLISH_APP=true;
     sample=async(prompt,o={})=>{const d=await callAI(prompt+'\n\nReturn ONLY JSON: {"text":"your complete answer as plain text, with \\n for line breaks"}',(o.modelTier==='quick'||o.modelTier==='chat'?o.modelTier:'main'),ai.code);
       const text=String(d&&typeof d==='object'?(d.text??''):d??'').replace(/\*\*?([^*\n]+)\*\*?/g,'$1').replace(/^\s*[*-]\s+/gm,'• ');o.onText?.({text});return {text}};
     sample.json=(prompt,o={})=>callAI(prompt,(o.modelTier==='quick'||o.modelTier==='chat'?o.modelTier:'main'),ai.code)}
-  const caps={db,dictation,downloads,sample};
+  /* Voz natural: Gemini TTS a través del servidor, con caché en el dispositivo. Si falla, la app usa la voz del sistema. */
+  let tts=null;
+  if(okURL&&ai.code){
+    const VC={airy:'Aoede',rounded:'Charon',glassy:'Leda',buttery:'Iapetus',bright:'Zephyr',warm:'Sulafat'};
+    const NARR=['Rasalgethi','Kore','Sadaltager','Schedar'];
+    const pref=()=>{try{return Object.assign({natural:true,accent:'mix'},JSON.parse(localStorage.getItem('spg-voice')||'{}'))}catch(e){return {natural:true,accent:'mix'}}};
+    window.SPANGLISH_VOICE={get:pref,set:v=>localStorage.setItem('spg-voice',JSON.stringify(Object.assign(pref(),v)))};
+    const ACC={gb:'Speak with a natural British English accent',us:'Speak with a natural General American English accent',au:'Speak with a natural Australian English accent'};
+    const accFor=(voice,i)=>{const a=pref().accent;if(a!=='mix')return a;return ['gb','us','gb','au'][Math.abs([...voice].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7))%4]};
+    const styleFor=voice=>`${ACC[accFor(voice)]}, at a natural pace, like a real radio or exam recording. Read the text exactly as written.`;
+    const player=new Audio();player.preload='auto';let unlocked=false;
+    const SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+    addEventListener('pointerdown',()=>{if(unlocked)return;unlocked=true;try{player.src=SIL;player.play().catch(()=>{})}catch(e){}},{capture:true});
+    const sha=async s=>{const b=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+    const cacheP=('caches' in window)?caches.open('spg-tts-v1').catch(()=>null):Promise.resolve(null);
+    async function clip(turns,voices){const body={turns,voices};const key='https://tts.spanglish/'+await sha(JSON.stringify(body));const c=await cacheP;
+      if(c){const hit=await c.match(key).catch(()=>null);if(hit)return URL.createObjectURL(await hit.blob())}
+      let r;try{r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json','X-Spanglish-Code':ai.code},body:JSON.stringify({tts:body})})}catch(e){throw {code:'unavailable'}}
+      const j=await r.json().catch(()=>({}));if(!r.ok||!j.audio)throw {code:'unavailable'};
+      const bin=Uint8Array.from(atob(j.audio),ch=>ch.charCodeAt(0));const blob=new Blob([bin],{type:j.mime||'audio/wav'});
+      if(c)c.put(key,new Response(blob,{headers:{'content-type':j.mime||'audio/wav'}})).catch(()=>{});
+      return URL.createObjectURL(blob)}
+    const splitText=t=>{if(t.length<=900)return [t];const out=[];let cur='';for(const s of t.match(/[^.!?]+[.!?]*\s*/g)||[t]){if((cur+s).length>900&&cur){out.push(cur);cur=''}cur+=s}if(cur)out.push(cur);return out};
+    function chunks(segs){const out=[];let cur=null;
+      for(const s of segs)for(const part of splitText(s.text)){const v=s.voice;
+        if(!cur||(cur.voices.size>=2&&!cur.voices.has(v))||cur.len+part.length>1400){cur={voices:new Set(),turns:[],len:0};out.push(cur)}
+        cur.voices.add(v);cur.turns.push({v,text:part});cur.len+=part.length}
+      return out.map(c=>{const names=[...c.voices];const voices={};names.forEach((v,i)=>voices['S'+(i+1)]=v);
+        return {turns:c.turns.map(t=>({speaker:'S'+(names.indexOf(t.v)+1),text:t.text,style:styleFor(t.v)})),voices}})}
+    let token=0,curRej=null;
+    const play=(url,rate,my)=>new Promise((res,rej)=>{if(my!==token)return rej({code:'stopped'});curRej=rej;player.onended=()=>res();player.onerror=()=>rej({code:'unavailable'});player.src=url;player.playbackRate=rate||1;try{player.preservesPitch=true}catch(e){}
+      const p=player.play();if(p)p.catch(e=>rej(e&&e.name==='NotAllowedError'?{code:'blocked'}:{code:'unavailable'}))});
+    tts={async speak(input,o={}){if(!pref().natural)throw {code:'off'};
+        const list=Array.isArray(input)?input:[{text:String(input),voice:o.voice}];
+        const segs=list.filter(x=>x&&String(x.text||'').trim()).map((x,i)=>({text:String(x.text).trim(),voice:VC[x.voice]||(Array.isArray(input)?NARR[0]:'Kore')}));
+        if(!segs.length)return;
+        if(!Array.isArray(input)&&segs[0].text.split(/\s+/).length<=3)throw {code:'short'};
+        const my=++token;try{player.pause()}catch(e){}
+        const cs=chunks(segs);let slow=setTimeout(()=>{if(my===token&&typeof toast==='function')toast('Preparando el audio…')},900);
+        const urls=cs.map(()=>null);const get=i=>urls[i]||(urls[i]=clip(cs[i].turns,cs[i].voices));
+        try{for(let i=0;i<cs.length;i++){const u=await get(i);clearTimeout(slow);if(i+1<cs.length)get(i+1).catch(()=>{});if(my!==token)throw {code:'stopped'};await play(u,o.rate,my)}}
+        finally{clearTimeout(slow)}},
+      stop(){token++;const r=curRej;curRej=null;r&&r({code:'stopped'});try{player.pause();player.removeAttribute('src');player.load()}catch(e){}}};
+  }
+  const caps={db,dictation,downloads,sample,tts};
   window.claude={use:async n=>caps[n]||null};
 })();
 </script>
@@ -3557,6 +3601,95 @@ document.head.insertAdjacentHTML('beforeend','<style>input.gapi{width:104px!impo
 })();
 route();
 
+/* ===== Bloque 7: simulacros completos, escucha realista sin fin y tarjetas sin fin ===== */
+(function(){
+/* --- Simulacros completos por prueba --- */
+let SIM=null;
+const _pm=prMark;prMark=(cat,ok)=>{_pm(cat,ok);if(SIM&&SIM.cur){SIM.cur.n++;if(ok)SIM.cur.ok++}};
+const GRADE=p=>!['writing','speaking','readAloud','view'].includes(p.kind);
+const mins=t=>{const h=+(String(t).match(/(\d+)\s*h/)||[0,0])[1],m=+(String(t).match(/(\d+)\s*min/)||[0,0])[1];return h*60+m||60};
+const BANDS={B2:[140,160,180],C1:[160,180,200],C2:[180,200,220]};
+function estimate(ex,pct){const b=BANDS[ex.lv];
+  if(b){const s=pct<60?b[0]+pct/60*20:b[1]+Math.min(30,pct-60)*(20/20);const sc=Math.round(Math.min(b[2]+10,s));
+    return `${sc} en la escala Cambridge · ${sc>=b[2]?'Grado A: certificado del nivel superior':sc>=b[1]?`Aprobado (${ex.lv})`:sc>=b[0]?'Certificado del nivel inferior':'Por debajo del nivel'}`}
+  if(ex.id==='ielts'){const band=pct>=89?8.5:pct>=82?8:pct>=75?7.5:pct>=67?7:pct>=60?6.5:pct>=50?6:pct>=42?5.5:pct>=35?5:4.5;return `Banda aproximada ${band.toFixed(1)}`}
+  return `${pct}% de aciertos`}
+function runSim(el,ex,pi){const pp=ex.papers[pi],parts=pp.parts.filter(GRADE);const total=parts.reduce((a,p)=>a+(p.items||1),0);
+  SIM={ex,pi,res:parts.map(p=>({p,ok:0,n:0})),i:0,end:Date.now()+mins(pp.time)*60000};
+  const pend=parts.map(()=>null);const fetchP=i=>{if(i<parts.length&&!pend[i])pend[i]=genPart(ex,parts[i],document.createElement('div'));return pend[i]};
+  el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Simulacro · ${esc(ex.name)}</span><h1>${esc(pp.name)}</h1><p>Todas las partes seguidas, con el tiempo del examen real y ejercicios nuevos cada vez. Al final verás tu nota estimada.</p></div></div>
+   <div class="card row simbar" style="justify-content:space-between;position:sticky;top:64px;z-index:5"><span class="mono" id="simpart"></span><span class="pill mono" id="simtime"></span><button class="btn sm ghost" id="simquit">Salir</button></div>
+   <div id="simbox"></div><div class="row" id="simnav" style="margin-top:12px"></div>`;
+  const tick=setInterval(()=>{const t=$('#simtime');if(!t||!SIM){clearInterval(tick);return}const left=Math.max(0,SIM.end-Date.now());t.textContent=`${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,'0')}`;t.classList.toggle('bad',left<300000)},1000);
+  el.querySelector('#simquit').onclick=()=>{SIM=null;stopSpeak();route()};
+  const show=async i=>{SIM.i=i;stopSpeak();if(i>=parts.length)return finish();const p=parts[i];SIM.cur=SIM.res[i];
+    $('#simpart').textContent=`Parte ${p.n} de ${pp.parts.length} · ${p.name}`;const box=$('#simbox');box.innerHTML=`<p class="typing">Preparando la parte ${p.n} con el formato real...</p>`;$('#simnav').innerHTML='';
+    scrollTo({top:0,behavior:'smooth'});
+    try{const d=await fetchP(i);fetchP(i+1);if(!SIM||SIM.i!==i)return;renderPart(box,ex,p,d,exKey(ex,p),()=>{});box.querySelector('#pagain')?.closest('.row')?.remove()}
+    catch(e){pend[i]=null;box.innerHTML=`<p class="notice">${esc(aiErr(e))}</p><div><button class="btn sm" id="simretry">Reintentar</button></div>`;box.querySelector('#simretry').onclick=()=>show(i)}
+    $('#simnav').innerHTML=`<button class="btn pri" id="simnext">${i+1<parts.length?'Siguiente parte':'Terminar y ver mi nota'}</button><span class="small muted">Corrige cada parte antes de pasar: lo que no corrijas cuenta como fallo.</span>`;
+    $('#simnext').onclick=()=>show(i+1)};
+  const finish=()=>{const ok=SIM.res.reduce((a,r)=>a+r.ok,0);const pct=Math.round(100*ok/total);const used=Math.round((mins(pp.time)*60000-(SIM.end-Date.now()))/60000);
+    S.sims=[{ex:ex.id,paper:pp.name,pct,d:today()},...(S.sims||[])].slice(0,40);addXP(30,'quiz');save();
+    $('#simpart').textContent='Resultado';$('#simnav').innerHTML='';
+    $('#simbox').innerHTML=`<div class="card col pop"><span class="eyebrow">Tu resultado</span><div class="row"><span class="score">${pct}%</span><span class="small muted">${ok} de ${total} · ${used} min</span></div><p><b>${esc(estimate(ex,pct))}</b></p>
+      <div class="col" style="gap:10px">${SIM.res.map(r=>{const t=r.p.items||1,q=Math.round(100*r.ok/t);return `<div class="col" style="gap:4px"><div class="row" style="justify-content:space-between"><span>Parte ${r.p.n} · ${esc(r.p.name)}</span><span class="mono small">${r.ok}/${t}</span></div><div class="bar"><i style="width:${q}%"></i></div></div>`}).join('')}</div>
+      <p class="small muted">Estimación orientativa a partir de tus aciertos. En el examen real la nota final combina las cuatro destrezas.</p>
+      <div class="row"><button class="btn pri" id="simagain">Otro simulacro nuevo</button><button class="btn" id="simback">Volver al examen</button></div></div>`;
+    const prev=(S.sims||[]).filter(s=>s.ex===ex.id&&s.paper===pp.name).slice(1,6);if(prev.length)$('#simbox .card').insertAdjacentHTML('beforeend',`<p class="small">Anteriores: ${prev.map(s=>`<span class="pill">${s.pct}%</span>`).join(' ')}</p>`);
+    SIM=null;$('#simagain').onclick=()=>runSim(el,ex,pi);$('#simback').onclick=()=>route()};
+  fetchP(0);show(0)}
+EXAMS.forEach(ex=>{const _v=VIEWS[ex.id];if(!_v)return;VIEWS[ex.id]=el=>{SIM=null;_v(el);
+  const hs=[...el.querySelectorAll('h2')];ex.papers.forEach((pp,pi)=>{const n=pp.parts.filter(GRADE).length;if(n<2)return;const h=hs.find(x=>x.textContent===pp.name);if(!h)return;
+    h.closest('.col').querySelector('.list')?.insertAdjacentHTML('beforebegin',`<button class="btn pri simgo" data-sim="${pi}" style="align-self:flex-start">Simulacro completo · ${n} partes · ${esc(pp.time.split('·')[0].trim())}</button>`)});
+  el.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{if(!sample){toast('Los simulacros los crea la IA: actívala en Ajustes');return}runSim(el,ex,+b.dataset.sim)})}});
+
+/* --- Escucha: situaciones reales sin fin --- */
+const LT=[['conv','Conversación cotidiana','listenMC','ONE set: a natural, unscripted-sounding conversation between A and B (about 250 words) in a realistic situation (a shop, a phone call, colleagues, friends making plans) with hesitations, fillers (um, well, I mean), self-corrections and contractions; 5 three-option questions on details, opinions and implied meaning'],
+ ['radio','Entrevista de radio','listenMC','ONE set: a radio programme interview between presenter A and guest B (about 400 words) on an interesting topic, natural and spontaneous; 5 four-option questions on attitudes, opinions and details'],
+ ['anuncios','Avisos y anuncios','listenGap','3 realistic public announcements (airport, train station, supermarket or museum) by N, about 200 words in total, and 6 notes to complete with words or numbers heard exactly'],
+ ['clase','Clase o conferencia','listenGap','one short university lecture or talk by N (about 400 words) with signposting language, and 8 sentences to complete with words heard exactly'],
+ ['buzon','Mensajes de voz','listenGap','3 voicemail messages left by different callers (A, B, C) with names, times, numbers and requests, about 220 words in total, and 7 notes to complete with words heard exactly'],
+ ['opiniones','Cinco personas opinan','listenMatch','5 short monologues (40-70 words each) by different people about the same everyday topic, and 7 options (2 extra) about each speaker\'s main point or feeling']];
+const RESOURCES=[['BBC Learning English · 6 Minute English','https://www.bbc.co.uk/learningenglish/english/features/6-minute-english'],['British Council · LearnEnglish (listening)','https://learnenglish.britishcouncil.org/skills/listening'],['VOA Learning English','https://learningenglish.voanews.com/'],['TED Talks (con transcripción)','https://www.ted.com/talks']];
+const _esc7=VIEWS.escucha;VIEWS.escucha=el=>{_esc7(el);const tabs=el.querySelector('#lt');if(!tabs)return;
+  tabs.insertAdjacentHTML('afterbegin','<button data-t="real">Situaciones reales</button>');const btn=tabs.querySelector('[data-t="real"]');
+  const draw=()=>{tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));const body=el.querySelector('#lbody');let lv=S.listenLv||S.level;
+    const paint=()=>{body.innerHTML=`<div class="col" style="gap:12px;margin-top:12px"><p class="small muted">Audios nuevos cada vez, con voces naturales y acentos distintos, como en la vida real y en los exámenes. Se escucha dos veces y la transcripción aparece al final.</p>
+      <div class="row"><span class="small muted">Nivel</span><select id="rlv" style="width:auto">${LEVELS.map(l=>`<option ${l===lv?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="lgroup">${LT.map(([id,n,k])=>`<button class="lrow" data-rl="${id}">${icoBox('escucha',TINT.escuchar)}<span class="lt"><b>${n}</b><small>${k==='listenMC'?'Preguntas de opción múltiple':k==='listenGap'?'Completa lo que oyes':'Relaciona cada persona con su idea'}</small></span>${prPill2(id)}${chev}</button>`).join('')}</div>
+      <div id="rlbox"></div>
+      <div class="card col"><h3>Audio 100 % real</h3><p class="small muted">Para escuchar inglés grabado por nativos, estas fuentes son gratuitas y de calidad:</p><div class="col" style="gap:6px">${RESOURCES.map(([l,u])=>`<a class="btn sm" href="${u}" target="_blank" rel="noopener" style="align-self:flex-start">${esc(l)} ↗</a>`).join('')}</div></div></div>`;
+      body.querySelector('#rlv').onchange=e=>{lv=S.listenLv=e.target.value;save()};
+      body.querySelectorAll('[data-rl]').forEach(b=>b.onclick=()=>{const t=LT.find(x=>x[0]===b.dataset.rl);const box=body.querySelector('#rlbox');
+        if(!sample){box.innerHTML='<p class="notice">Estos audios los crea la IA: actívala en Ajustes con el código familiar.</p>';return}
+        const ex={id:'real',name:'real-life English listening practice (exam-style)',lv},p={n:t[0],name:t[1],kind:t[2],f:t[3]+`. Language and speed appropriate for CEFR ${lv}.`,items:6,paperName:'Listening'};
+        box.innerHTML='<p class="typing">Grabando una situación nueva...</p>';box.scrollIntoView({behavior:'smooth',block:'start'});
+        genPart(ex,p,box).then(d=>{renderPart(box,ex,p,d,exKey(ex,p),()=>b.click())}).catch(e=>{box.innerHTML=`<p class="notice">${esc(aiErr(e))}</p>`})})};
+    paint()};
+  btn.onclick=draw;draw()};
+const prPill2=id=>{const c=Object.entries(S.pr||{}).find(([k])=>k.startsWith(`ex:real:${id}:`))?.[1];return c?.n?`<span class="pill ${c.ok/c.n>=.7?'ok':''}">${Math.round(100*c.ok/c.n)}%</span>`:''};
+
+/* --- Tarjetas sin fin --- */
+const TOPICS={A1:['la casa','la familia','la ropa','el tiempo','la ciudad'],A2:['de compras','el trabajo','la salud','el transporte','el ocio'],B1:['la tecnología','el medio ambiente','las relaciones','la educación','los viajes'],
+ B2:['la política y la sociedad','el mundo laboral','la ciencia','los medios de comunicación','la psicología'],C1:['la economía','el derecho y la justicia','la investigación académica','el arte y la crítica','la salud pública'],
+ C2:['la filosofía y la ética','la literatura','la diplomacia','el lenguaje periodístico','matices y registro']};
+function regAI(){(S.aiDecks||[]).forEach(d=>{if(DECKS.some(x=>x.id===d.id))return;d.kind='Vocabulario';VDECKS.push(d);DECKS.push(d);d.cards.forEach(c=>CARDS[c.id]=c)})}
+regAI();
+const _route7=route;route=(...a)=>{regAI();return _route7(...a)};
+const _voc7=VIEWS.vocabulario;VIEWS.vocabulario=el=>{regAI();_voc7(el);const head=el.querySelector('.head');if(!head)return;
+  head.insertAdjacentHTML('afterend',`<div class="card col"><div class="row" style="justify-content:space-between"><div class="col" style="gap:2px"><h3>Tarjetas sin fin</h3><span class="small muted">La IA te crea un mazo nuevo de 15 palabras de tu nivel que aún no tienes.</span></div></div>
+   <div class="row"><select id="inflv" style="width:auto">${LEVELS.map(l=>`<option ${l===S.level?'selected':''}>${l}</option>`).join('')}</select><input id="inftopic" placeholder="Tema (opcional)" style="flex:1;min-width:120px"><button class="btn pri" id="infgo">Crear mazo</button></div><span class="small muted" id="infmsg"></span></div>`);
+  el.querySelector('#infgo').onclick=async e=>{if(!sample){el.querySelector('#infmsg').textContent='Activa la IA en Ajustes para crear mazos.';return}
+    const lv=el.querySelector('#inflv').value,topic=el.querySelector('#inftopic').value.trim()||pick(TOPICS[lv]||TOPICS.B2);const b=e.target;b.disabled=true;b.textContent='Creando...';
+    const known=Object.values(CARDS).map(c=>c.en).slice(-250).join('; ');
+    try{const r=await askJSON(`Create 15 English vocabulary flashcards about "${topic}" for a Spanish speaker preparing for CEFR ${lv}. Choose words, collocations and phrasal verbs that are genuinely typical of ${lv} (not easier), useful in exams and real life. Do NOT repeat any of these: ${known}. Return ONLY JSON: {"name_es":"nombre corto del mazo en español","cards":[{"en":"word or phrase","es":"traducción natural","example":"a natural example sentence at ${lv} level"}]}`);
+      const ts=Date.now().toString(36);const cards=(r.cards||[]).filter(c=>c?.en&&c?.es).map((c,i)=>({id:`v:ai${ts}-${i}`,en:String(c.en),es:String(c.es),ex:String(c.example||''),deck:`v:ai-${ts}`}));if(cards.length<5)throw{};
+      const d={id:`v:ai-${ts}`,name:String(r.name_es||topic),lv,kind:'Vocabulario',cards};d.cards.forEach(c=>c.deck=d.id);S.aiDecks=[...(S.aiDecks||[]),d];save();regAI();toast(`Mazo creado: ${d.name}`);route()}
+    catch(err){b.disabled=false;b.textContent='Crear mazo';el.querySelector('#infmsg').textContent=aiErr(err)}}};
+})();
+route();
+
 </script>
 <script>/* ============ Ajustes de la versión app (sin Claude) ============ */
 (function(){
@@ -3576,6 +3709,9 @@ route();
       <form class="col" id="aif" style="gap:8px"><label for="aicode" class="small muted">Código familiar</label><input id="aicode" type="password" autocomplete="off" placeholder="${HASAI?'••••••••':'Escribe el código'}">
       <span class="perr small" id="aierr" hidden></span>
       <div class="row"><button class="btn pri" type="submit">${HASAI?'Cambiar código':'Activar'}</button>${HASAI?'<button class="btn" type="button" id="aioff">Desactivar en este dispositivo</button>':''}</div></form>
+      ${HASAI&&window.SPANGLISH_VOICE?`<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><label class="row" style="justify-content:space-between"><span><b>Voces naturales</b><div class="small muted">Audios con voces reales de IA en escuchas, diálogos y exámenes.</div></span><input type="checkbox" id="vnat" ${window.SPANGLISH_VOICE.get().natural?'checked':''}></label>
+       <label class="row" style="justify-content:space-between"><span><b>Acentos</b></span><select id="vacc" style="width:auto">${[['mix','Variados, como en el examen'],['gb','Británico'],['us','Americano'],['au','Australiano']].map(([v,l])=>`<option value="${v}" ${window.SPANGLISH_VOICE.get().accent===v?'selected':''}>${l}</option>`).join('')}</select></label>
+       <div><button class="btn sm" type="button" id="vtest">Probar voz</button></div></div>`:''}
       <p class="small muted">Lo que escribes a la IA se envía a Google Gemini para generar la respuesta. No escribas datos personales.</p></div>`);
     const f=el.querySelector('#aif'),err=el.querySelector('#aierr'),inp=el.querySelector('#aicode');inp.oninput=()=>err.hidden=true;
     f.onsubmit=async e=>{e.preventDefault();const c=inp.value.trim();if(!c){err.textContent='Escribe el código primero';err.hidden=false;return}
@@ -3583,6 +3719,9 @@ route();
       const b=f.querySelector('button[type=submit]');b.disabled=true;b.textContent='Comprobando…';
       try{const r=await A.test(c);if(!r)throw {code:'bad_output'};localStorage.setItem('spg-ai',JSON.stringify({code:c}));toast('IA activada');setTimeout(()=>location.reload(),600)}
       catch(x){b.disabled=false;b.textContent=HASAI?'Cambiar código':'Activar';err.textContent=x.code==='not_granted'?'Ese código no es correcto.':x.code==='offline'?'No hay conexión. Inténtalo con internet.':x.code==='rate_limited'?'Demasiadas consultas seguidas. Espera un minuto.':'El servidor de IA no responde ahora. Inténtalo más tarde.';err.hidden=false}};
+    el.querySelector('#vnat')?.addEventListener('change',e=>{window.SPANGLISH_VOICE.set({natural:e.target.checked});toast(e.target.checked?'Voces naturales activadas':'Se usará la voz del dispositivo')});
+    el.querySelector('#vacc')?.addEventListener('change',e=>window.SPANGLISH_VOICE.set({accent:e.target.value}));
+    el.querySelector('#vtest')?.addEventListener('click',()=>speakLines([['A',"Hi there! Have you got a minute? I wanted to ask you about the weekend."],['B',"Sure, go ahead. Although I warn you, I haven't made any plans yet."]]));
     el.querySelector('#aioff')?.addEventListener('click',()=>{localStorage.removeItem('spg-ai');toast('IA desactivada');setTimeout(()=>location.reload(),600)});el.querySelector('#svoice')?.closest('.row,div')?.remove();el.querySelector('#bkdl')&&(el.querySelector('#bkdl').hidden=false)};
 
   /* Instalar la app */
