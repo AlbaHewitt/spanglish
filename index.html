@@ -316,9 +316,9 @@ window.SPANGLISH_APP=true;
   let sample=null;
   if(okURL&&ai.code){
     /* Respuesta en texto (p. ej. "Pregúntale al profe"): se pide como JSON {"text":...} al servidor */
-    sample=async(prompt,o={})=>{const d=await callAI(prompt+'\n\nReturn ONLY JSON: {"text":"your complete answer as plain text, with \\n for line breaks"}',o.modelTier==='quick'?'quick':'main',ai.code);
-      const text=String(d&&typeof d==='object'?(d.text??''):d??'');o.onText?.({text});return {text}};
-    sample.json=(prompt,o={})=>callAI(prompt,o.modelTier==='quick'?'quick':'main',ai.code)}
+    sample=async(prompt,o={})=>{const d=await callAI(prompt+'\n\nReturn ONLY JSON: {"text":"your complete answer as plain text, with \\n for line breaks"}',(o.modelTier==='quick'||o.modelTier==='chat'?o.modelTier:'main'),ai.code);
+      const text=String(d&&typeof d==='object'?(d.text??''):d??'').replace(/\*\*?([^*\n]+)\*\*?/g,'$1').replace(/^\s*[*-]\s+/gm,'• ');o.onText?.({text});return {text}};
+    sample.json=(prompt,o={})=>callAI(prompt,(o.modelTier==='quick'||o.modelTier==='chat'?o.modelTier:'main'),ai.code)}
   const caps={db,dictation,downloads,sample};
   window.claude={use:async n=>caps[n]||null};
 })();
@@ -941,6 +941,7 @@ async function speakLines(lines,rate){rate=rate||S.settings.rate;const vo={A:'ai
 function stopSpeak(){try{tts?.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
 function micToggle(target,btn){if(!dict)return;if(dict.active()){dict.stop();return}micT=target;
   dict.start({language:'en-US'}).catch(e=>{target.error?.(e?.code)})}
+const CHAT_TIER=window.SPANGLISH_APP?'chat':undefined;
 async function askJSON(prompt,tier){if(!sample)throw {code:'unavailable'};return sample.json(prompt,{modelTier:tier||'default',cache:false})}
 const aiErr=e=>e?.code==='rate_limited'?'Has hecho muchas consultas seguidas. Espera un momento y vuelve a intentarlo.':e?.code==='not_granted'?'El código familiar no es correcto. Revísalo en Ajustes.':'No se pudo contactar con la IA. Inténtalo otra vez.';
 
@@ -1094,7 +1095,7 @@ VIEWS.gramatica=el=>{
   ${byLv.map(([l,gs])=>`<div class="col"><div class="row"><span class="pill lv">${l}</span></div><div class="grid">${gs.map(g=>{const best=S.lessons[g.id];return `<button class="card deck" data-g="${g.id}"><h3>${esc(g.title)}</h3><span class="small muted">${esc(g.sub)}</span>${best!=null?`<span class="pill ${best>=75?'ok':''}">Mejor: ${best}%</span>`:'<span class="pill">Sin empezar</span>'}</button>`}).join('')}</div></div>`).join('')}`;
   el.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>openLesson(GRAMMAR.find(g=>g.id===b.dataset.g)));
   $('#askb').onclick=async()=>{const q=$('#askq').value.trim();if(!q||!sample)return;const out=$('#aska');out.textContent='Pensando...';$('#askb').disabled=true;
-    try{await sample(`You are a patient, expert English teacher for a Spanish speaker (CEFR level ${S.level}). Answer the student's question in Spanish, clearly and briefly (max ~180 words), with 2-3 short English examples. Plain text, no markdown headings, no asterisks.\n\nStudent's question: ${q}`,{cache:false,onText:({text})=>{out.textContent=text}})}catch(e){out.textContent=aiErr(e)}$('#askb').disabled=false}};
+    try{await sample(`You are a patient, expert English teacher for a Spanish speaker (CEFR level ${S.level}). Answer the student's question in Spanish, clearly and briefly (max ~180 words), with 2-3 short English examples. Plain text, no markdown headings, no asterisks.\n\nStudent's question: ${q}`,{cache:false,modelTier:CHAT_TIER,onText:({text})=>{out.textContent=text}})}catch(e){out.textContent=aiErr(e)}$('#askb').disabled=false}};
 function openLesson(g){const box=$('#lesson');
   box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><div class="row"><span class="pill lv">${g.lv}</span><h2>${esc(g.title)}</h2></div><button class="btn sm ghost" id="lx">Cerrar</button></div>
    <div class="lesson-body col">${g.body}</div>
@@ -1279,7 +1280,7 @@ Rules: stay in character; reply in natural spoken English adapted to that level;
 Also review the learner's LAST message. If it has a grammar/vocabulary error or sounds unnatural, give a corrected version; if it's fine, correction must be null. Ignore missing punctuation or capitals (it may be dictated).
 Conversation so far:
 ${transcript()}
-Return ONLY JSON: {"reply":"your in-character reply","translation_es":"Spanish translation of reply","correction": null or {"corrected":"natural corrected version of the learner's last message","explanation_es":"very short reason in Spanish"}}`);
+Return ONLY JSON: {"reply":"your in-character reply","translation_es":"Spanish translation of reply","correction": null or {"corrected":"natural corrected version of the learner's last message","explanation_es":"very short reason in Spanish"}}`,CHAT_TIER);
       if(r.correction&&r.correction.corrected)me.corr={corrected:String(r.correction.corrected),explanation_es:String(r.correction.explanation_es||'')};
       const reply=String(r.reply||'');CHAT.msgs.push({role:'ai',text:reply,tr:String(r.translation_es||'')});addXP(4,'conv');keep();paint();if(box.querySelector('#auto').checked)speak(reply,undefined,sc.voice)}
     catch(e){box.querySelector('#cfb').innerHTML=`<p class="notice">${esc(aiErr(e))}</p>`;CHAT.msgs.pop();inp.value=t;paint()}
