@@ -873,14 +873,14 @@ const TRANSLATE = `¿Cuánto tiempo llevas viviendo aquí?|How long have you bee
 Si tuviera más tiempo, aprendería a tocar la guitarra.|If I had more time, I'd learn to play the guitar.
 Me di cuenta de que había olvidado las llaves.|I realised I had forgotten my keys.
 No hace falta que vengas si estás cansado.|You don't have to come if you're tired.
-Tengo ganas de verte.|I'm looking forward to seeing you.
-Depende del tiempo que haga.|It depends on the weather.
-Se me olvidó llamarte.|I forgot to call you.
+Tengo ganas de verte.|I'm looking forward to seeing you.|A2
+Depende del tiempo que haga.|It depends on the weather.|A2
+Se me olvidó llamarte.|I forgot to call you.|A2
 Llevo dos años estudiando inglés.|I've been studying English for two years.
-Ojalá no hubiera dicho eso.|I wish I hadn't said that.
-¿Me puedes explicar cómo funciona?|Can you explain to me how it works?
+Ojalá no hubiera dicho eso.|I wish I hadn't said that.|B2
+¿Me puedes explicar cómo funciona?|Can you explain to me how it works?|A2
 Hace mucho que no nos vemos.|It's been a long time since we last saw each other.
-Me cae muy bien tu hermano.|I really like your brother.`;
+Me cae muy bien tu hermano.|I really like your brother.|A2`;
 
 const SCENARIOS = [
 {id:'free',title:'Charla libre',lv:'Todos',desc:'Habla de lo que quieras con un amigo nativo.',role:'a friendly native English speaker from Manchester who enjoys chatting about everyday life, hobbies, films and travel',open:"Hey! Nice to meet you. So, how's your day going so far?"},
@@ -929,7 +929,9 @@ const DICT=DICT_SRC.split('\n').map(l=>{const [lv,t]=l.split('|');return {lv,t}}
 const PAIRL=PAIRS.split('\n').map(l=>l.split('|'));
 const SPEAKQ=SPEAK_Q.split('\n').map(l=>{const [lv,t]=l.split('|');return {lv,t}});
 const WPROMPTS=WRITE_PROMPTS.split('\n').map(l=>{const [lv,t]=l.split('|');return {lv,t}});
-const TRANS=TRANSLATE.split('\n').map(l=>{const [es,en]=l.split('|');return {es,en}});
+function curLv(key){const f=(S.lvf||{})[key]||'mine';return f==='mine'||f==='all'?S.level:f}
+function lvOk(itemLv,f){if(f==='all')return true;const t=lvIdx(f==='mine'?S.level:f);const m=String(itemLv||'').match(/[ABC][12]/g);if(!m||/todos/i.test(itemLv))return true;const a=m.map(lvIdx);return t>=Math.min(...a)&&t<=Math.max(...a)}
+const TRANS=TRANSLATE.split('\n').map(l=>{const [es,en,lv]=l.split('|');return {es,en,lv:lv||'B1'}});
 const PLACE=PLACEMENT.split('\n').map(l=>{const [lv,q,o,a]=l.split('|');return {lv,q,opts:o.split(';'),a:+a}});
 const LEVELS=['A1','A2','B1','B2','C1','C2'];
 const lvIdx=l=>Math.max(0,LEVELS.indexOf(l));
@@ -1219,13 +1221,13 @@ function drawShadow(box){let lv=S.level;
     const evalIt=()=>{const said=box.querySelector('.said').value.trim();if(!said)return;const r=compare(t,said);if(r.score>=50)addXP(r.score>=90?6:3,'speak');
       box.querySelector('#sres').innerHTML=`<div class="col pop"><div class="row"><span class="score">${r.score}%</span><span class="muted">${r.score>=90?'Se te entiende perfectamente.':r.score>=70?'Bien. Repite las palabras en rojo.':'Escucha en lento y repite por partes.'}</span></div>${r.html}<p class="small muted">Lo que se entendió: "${esc(said)}"</p></div>`};
     box.querySelector('#sc').onclick=evalIt;micField(box.querySelector('.sz'),{onText:()=>{}});speak(t)};next()}
-function drawOpen(box){let lv=S.level;
-  const next=()=>{const pool=SPEAKQ.filter(q=>lvIdx(q.lv)<=lvIdx(lv)+1);const q=pick(pool.length?pool:SPEAKQ);
-    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="pill lv">${q.lv}</span><button class="btn sm ghost" id="on">Otra pregunta</button></div>
+function drawOpen(box){let lv=curLv('preguntas');
+  const next=()=>{const pool=SPEAKQ.filter(q=>q.lv===lv);const q=pick(pool.length?pool:SPEAKQ);
+    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><div class="row"><span class="small muted">Nivel</span>${levelSelect('olv')}</div><button class="btn sm ghost" id="on">Otra pregunta</button></div>
      <div class="row">${sayBtn(q.t)}<p class="quote">${esc(q.t)}</p></div><p class="small muted">Habla entre 30 segundos y 1 minuto. No pasa nada si dudas: usa expresiones como <i>Let me think...</i> o <i>To be honest...</i></p>
      <div class="col oz">${micUI('Tu respuesta aparecerá aquí (o escríbela)')}</div><div class="row"><button class="btn pri ai-only" id="oe">Corregir mi respuesta</button></div><div id="ores"></div>
      <div class="need-ai notice">Para corregir con IA, activa el código familiar en Ajustes.</div></div>`;
-    box.querySelector('#on').onclick=next;micField(box.querySelector('.oz'),{});
+    box.querySelector('#on').onclick=next;box.querySelector('#olv').value=lv;box.querySelector('#olv').onchange=e=>{lv=e.target.value;S.lvf={...(S.lvf||{}),preguntas:lv};save();next()};micField(box.querySelector('.oz'),{});
     box.querySelector('#oe').onclick=async()=>{const txt=box.querySelector('.said').value.trim();if(!txt)return;addXP(4,'speak');await correctText(box.querySelector('#ores'),txt,`Spoken answer (transcribed from speech, so ignore punctuation and capitalisation) to the question: "${q.t}"`)};speak(q.t)};next()}
 
 /* ---------- AI correction (shared) ---------- */
@@ -1249,8 +1251,8 @@ VIEWS.lectura=el=>{
   <div class="grid">${READINGS.map(r=>`<button class="card deck" data-r="${r.id}"><span class="pill lv">${r.lv}</span><h3>${esc(r.title)}</h3><span class="small muted">${r.text.split(' ').length} palabras</span></button>`).join('')}</div><div id="rbox"></div>`;
   el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openReading(READINGS.find(r=>r.id===b.dataset.r)));
   $('#rgen').onclick=async e=>{e.target.disabled=true;$('#rbox').innerHTML='<p class="typing">Escribiendo un texto a tu nivel...</p>';
-    try{const r=await askJSON(`Write an original, interesting short text (110-160 words) for a Spanish-speaking English learner at CEFR ${S.level}. Topic: pick something engaging (culture, science, travel, everyday life, psychology). Return ONLY JSON: {"title":"...","text":"...","glossary":{"english word or phrase exactly as in text":"traducción"},"questions":[{"q":"...","options":["a","b","c"],"answer":0}]} with 8-10 glossary items and 3 questions.`);
-      openReading({id:'ai',lv:S.level,title:String(r.title||'Texto'),text:String(r.text||''),gloss:r.glossary&&typeof r.glossary==='object'?r.glossary:{},quiz:(r.questions||[]).map(x=>({q:String(x.q),opts:(x.options||[]).map(String),a:+x.answer||0}))})}catch(err){$('#rbox').innerHTML=`<p class="notice">${esc(aiErr(err))}</p>`}e.target.disabled=false}};
+    try{const r=await askJSON(`Write an original, interesting short text (110-160 words) for a Spanish-speaking English learner at CEFR ${curLv('lectura')}. Topic: pick something engaging (culture, science, travel, everyday life, psychology). Return ONLY JSON: {"title":"...","text":"...","glossary":{"english word or phrase exactly as in text":"traducción"},"questions":[{"q":"...","options":["a","b","c"],"answer":0}]} with 8-10 glossary items and 3 questions.`);
+      openReading({id:'ai',lv:curLv('lectura'),title:String(r.title||'Texto'),text:String(r.text||''),gloss:r.glossary&&typeof r.glossary==='object'?r.glossary:{},quiz:(r.questions||[]).map(x=>({q:String(x.q),opts:(x.options||[]).map(String),a:+x.answer||0}))})}catch(err){$('#rbox').innerHTML=`<p class="notice">${esc(aiErr(err))}</p>`}e.target.disabled=false}};
 function openReading(r){const box=$('#rbox');let html=esc(r.text);
   Object.keys(r.gloss).sort((a,b)=>b.length-a.length).forEach(w=>{const re=new RegExp(`\\b(${w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})\\b`,'i');html=html.replace(re,`<span class="gl" data-t="${esc(r.gloss[w])}">$1</span>`)});
   box.innerHTML=`<div class="card col pop" style="margin-top:14px"><div class="row" style="justify-content:space-between"><div class="row"><span class="pill lv">${r.lv}</span><h2>${esc(r.title)}</h2></div><div class="row"><button class="btn pri" id="rp">${SPK} Escuchar</button><button class="btn" id="rs">Parar</button></div></div>
@@ -1268,18 +1270,18 @@ VIEWS.escritura=el=>{let tab='essay';
   <div class="tabs" id="wt"><button data-t="essay">Redacción</button><button data-t="tr">Traducción</button></div><div id="wbody"></div>`;
   const tabs=()=>{el.querySelectorAll('#wt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));(tab==='essay'?drawEssay:drawTrans)($('#wbody'))};
   el.querySelectorAll('#wt button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;tabs()});tabs()};
-function drawEssay(box){const pool=WPROMPTS.filter(p=>Math.abs(lvIdx(p.lv)-lvIdx(S.level))<=1);let p=pick(pool.length?pool:WPROMPTS);
+function drawEssay(box){let lv=curLv('redaccion');const pool=()=>{const q=WPROMPTS.filter(x=>x.lv===lv);return q.length?q:WPROMPTS};let p=pick(pool());
   let draft='';try{draft=localStorage.getItem(KEY+'-draft')||''}catch(e){}
-  const draw=()=>{box.innerHTML=`<div class="card col"><div class="row" style="justify-content:space-between"><span class="pill lv">${p.lv}</span><button class="btn sm ghost" id="wn">Otro tema</button></div>
+  const draw=()=>{box.innerHTML=`<div class="card col"><div class="row" style="justify-content:space-between"><div class="row"><span class="small muted">Nivel</span>${levelSelect('wlv')}</div><button class="btn sm ghost" id="wn">Otro tema</button></div>
     <h3>${esc(p.t)}</h3><textarea id="wtxt" placeholder="Write in English here...">${esc(draft)}</textarea><div class="row" style="justify-content:space-between"><span class="small muted" id="wc">0 palabras</span><button class="btn pri ai-only" id="wg">Corregir</button></div><div id="wres"></div></div>`;
     const ta=box.querySelector('#wtxt'),wc=()=>box.querySelector('#wc').textContent=`${tokens(ta.value).length} palabras`;wc();
     ta.oninput=()=>{wc();try{localStorage.setItem(KEY+'-draft',ta.value)}catch(e){}};
-    box.querySelector('#wn').onclick=()=>{p=pick(WPROMPTS);draft=ta.value;draw()};
+    box.querySelector('#wn').onclick=()=>{const q=pool().filter(x=>x!==p);p=pick(q.length?q:pool());draft=ta.value;draw()};box.querySelector('#wlv').value=lv;box.querySelector('#wlv').onchange=e=>{lv=e.target.value;S.lvf={...(S.lvf||{}),redaccion:lv};save();p=pick(pool());draft=ta.value;draw()};
     box.querySelector('#wg').onclick=async()=>{const t=ta.value.trim();if(tokens(t).length<5)return;addXP(10,'write');await correctText(box.querySelector('#wres'),t,`Written task: "${p.t}" (the prompt is in Spanish; the student writes in English)`)}};draw()}
-function drawTrans(box){const order=shuffle(TRANS);let i=0;
+function drawTrans(box){let lv=curLv('traduccion');const mk=()=>{const p=TRANS.filter(t=>t.lv===lv);return shuffle(p.length?p:TRANS)};let order=mk();let i=0;
   const draw=()=>{const s=order[i%order.length];
-    box.innerHTML=`<div class="card col pop"><span class="small muted">Traduce al inglés de forma natural</span><p class="quote">${esc(s.es)}</p><input type="text" id="tin" placeholder="Your translation..." autocomplete="off"><div class="row"><button class="btn pri" id="tc">Comprobar</button><button class="btn ghost" id="tn">Saltar</button></div><div id="tres"></div></div>`;
-    const inp=box.querySelector('#tin');inp.focus();box.querySelector('#tn').onclick=()=>{i++;draw()};
+    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="small muted">Traduce al inglés de forma natural</span><div class="row"><span class="small muted">Nivel</span>${levelSelect('trlv')}</div></div><p class="quote">${esc(s.es)}</p><input type="text" id="tin" placeholder="Your translation..." autocomplete="off"><div class="row"><button class="btn pri" id="tc">Comprobar</button><button class="btn ghost" id="tn">Saltar</button></div><div id="tres"></div></div>`;
+    const inp=box.querySelector('#tin');inp.focus();box.querySelector('#tn').onclick=()=>{i++;draw()};box.querySelector('#trlv').value=lv;box.querySelector('#trlv').onchange=e=>{lv=e.target.value;S.lvf={...(S.lvf||{}),traduccion:lv};save();order=mk();i=0;draw()};
     const go=async()=>{const v=inp.value.trim();if(!v)return;const out=box.querySelector('#tres');const model=`<div class="row">${sayBtn(s.en)}<span>Respuesta modelo: <b>${esc(s.en)}</b></span></div>`;
       const nxt=`<div><button class="btn pri" id="tx">Siguiente</button></div>`;const bind=()=>{out.querySelector('#tx').onclick=()=>{i++;draw()}};
       if(!sample){const r=compare(s.en,v);out.innerHTML=`<div class="col pop">${model}<p class="small muted">Coincidencia con el modelo: ${r.score}%. Hay muchas formas correctas de decirlo.</p>${nxt}</div>`;bind();if(r.score>70)addXP(3,'write');return}
@@ -2375,14 +2377,18 @@ VIEWS.noticias=el=>{let lv=newsLv();const practice=()=>[...(S.news||[]).filter(n
   const all=()=>[...real,...pasted(),...practice()];
   const bind=()=>el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>open(all().find(n=>n.id===b.dataset.n)));
   const lists=()=>{const rl=[...pasted(),...real].sort((a,b)=>String(b.date).localeCompare(String(a.date)));$('#rnl').innerHTML=rl.map(card).join('')||'<p class="small muted">Todavía no hay noticias reales cargadas.</p>';$('#nlist').innerHTML=practice().map(card).join('');bind()};
-  const open=n=>{if(!n)return;stopSpeak();const box=$('#nbox');const text=n.levels[Math.min(lv,n.levels.length-1)]||'';
-    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="small muted">${esc(n.topic)}${n.date?` · ${esc(fdate(n.date))}`:''}</span><div class="tabs" style="border:0;padding:0">${n.levels.map((_,k)=>`<button data-lv="${k}" class="${k===Math.min(lv,n.levels.length-1)?'on':''}">Nivel ${k+1}</button>`).join('')}</div></div>
+  let lastN=null;const nlab=(n,k)=>(n.adv?['B1','B2','C1–C2']:['A2','B1','B2','C1–C2'])[k]||`Nivel ${k+1}`;
+  const open=n=>{if(!n)return;stopSpeak();const box=$('#nbox');const adv=(S.newsAdv||{})[n.id];if(adv&&!n.adv&&n.levels.length===3)n.levels=[...n.levels,adv];
+    if(n!==lastN){lastN=n;const ks=n.levels.map((_,k)=>k);const hit=ks.filter(k=>lvOk(nlab(n,k),'mine'));lv=hit.length?hit[hit.length-1]:(lvIdx(S.level)>=3?ks.length-1:0)}
+    const text=n.levels[Math.min(lv,n.levels.length-1)]||'';
+    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="small muted">${esc(n.topic)}${n.date?` · ${esc(fdate(n.date))}`:''}</span><div class="tabs" style="border:0;padding:0">${n.levels.map((_,k)=>`<button data-lv="${k}" class="${k===Math.min(lv,n.levels.length-1)?'on':''}">${nlab(n,k)}</button>`).join('')}${!n.adv&&n.levels.length===3&&lvIdx(S.level)>=3&&sample?'<button class="ai-only" id="nadv">+ C1–C2</button>':''}</div></div>
      <h2>${esc(n.title)}</h2>${n.url||n.source?`<div class="row small">${n.url?`<a href="${esc(n.url)}" target="_blank" rel="noopener">Leer la fuente original${n.source?` (${esc(n.source)})`:''} ↗</a>`:`Fuente: ${esc(n.source)}`}</div>`:''}
      <div class="row"><button class="btn pri" id="np">${SPK} Escuchar</button><button class="btn" id="nps">Lento</button><button class="btn ghost" id="nst">Parar</button></div>
      <p class="reading" data-tap>${tappable(text)}</p>
      ${n.keywords.length?`<div class="col" style="gap:0"><h3>Palabras clave</h3>${n.keywords.map(([en,es])=>`<div class="ex-line">${sayBtn(en)}<b>${esc(en)}</b><span class="muted">${esc(es)}</span><button class="btn sm ghost" data-kw="${esc(en)}|${esc(es)}" style="margin-left:auto">Guardar</button></div>`).join('')}</div>`:''}
      ${n.qs.length?'<h3>Preguntas</h3><div id="nq"></div>':''}</div>`;
     box.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{lv=+b.dataset.lv;open(n)});
+    box.querySelector('#nadv')?.addEventListener('click',async e=>{e.target.disabled=true;e.target.textContent='Escribiendo...';try{const r=await askJSON(`Rewrite this news story in English for a CEFR C1-C2 reader (about 230 words): authentic quality-newspaper style like The Guardian or The Economist, with advanced vocabulary, idioms, complex sentences and nuance. Use ONLY the facts given; add nothing. Return ONLY JSON: {"text":"..."}\n\nStory:\n${n.levels[n.levels.length-1]}`);const t=String(r.text||'').trim();if(tokens(t).length<80)throw{};S.newsAdv={...(S.newsAdv||{}),[n.id]:t};save();n.levels=[...n.levels,t];lv=3;open(n)}catch(err){e.target.disabled=false;e.target.textContent='+ C1–C2';toast(aiErr(err))}});
     box.querySelector('#np').onclick=()=>speak(text);box.querySelector('#nps').onclick=()=>speak(text,.75);box.querySelector('#nst').onclick=stopSpeak;
     box.querySelectorAll('[data-kw]').forEach(b=>b.onclick=()=>{const [en,es]=b.dataset.kw.split('|');const ok=addWord(en,es,'');b.outerHTML=`<span class="pill ${ok?'ok':''}" style="margin-left:auto">${ok?'Guardada':'Ya la tenías'}</span>`});
     if(n.qs.length)runQuiz(box.querySelector('#nq'),n.qs.map(toQ),{key:'read',xp:5,onDone:(r,k)=>{box.querySelector('#nq').innerHTML=resultHTML(r,k);S.pr=S.pr||{};if(!S.pr['news:'+n.id]){S.pr['news:'+n.id]=1;save();lists()}}});
@@ -2390,15 +2396,16 @@ VIEWS.noticias=el=>{let lv=newsLv();const practice=()=>[...(S.news||[]).filter(n
   lists();
   FEED.then(f=>{if(!document.body.contains(el)||!$('#rnst'))return;real=f.news.map(normNews).filter(n=>n.levels.length&&n.title);
     $('#rnst').textContent=real.length?`${real.length} noticias · se añaden nuevas con regularidad`:f.slow?'No se pudo cargar a tiempo':'Las noticias reales no se han podido cargar.';lists()});
+  const LVR=()=>lvIdx(S.level)>=3?'level 1 (about 120 words, CEFR B1, clear and simple), level 2 (about 170 words, CEFR B2, natural news style), level 3 (about 230 words, CEFR C1-C2: authentic quality-newspaper style like The Guardian or The Economist, with advanced vocabulary, idioms, complex sentences and nuance)':LV_BASIC;
   const NEWS_JSON=`{"title":"English headline","title_es":"titular en español","topic":"tema en español","levels":["level 1","level 2","level 3"],"keywords":[{"en":"word or phrase from the story","es":"traducción"}],"questions":[{"q":"...","correct":"...","wrong":["...","..."],"why_es":"..."}]}`;
-  const LV_RULES='level 1 (about 70 words, only the 1,000 most common English words, short simple sentences), level 2 (about 110 words, within the 2,000 most common words), level 3 (about 160 words, natural news style, within the 3,000 most common words)';
+  const LV_BASIC='level 1 (about 70 words, only the 1,000 most common English words, short simple sentences), level 2 (about 110 words, within the 2,000 most common words), level 3 (about 160 words, natural news style, within the 3,000 most common words)';
   $('#pngo').onclick=async e=>{const t=$('#pntx').value.trim();if(tokens(t).length<40){$('#pnmsg').textContent='Pega el texto completo (al menos unas 40 palabras).';return}if(!sample)return;e.target.disabled=true;$('#pnmsg').textContent='Adaptando...';
-    try{const r=await askJSON(`A learner pasted this real news article. Using ONLY facts stated in it (add nothing, invent nothing, keep names, numbers and dates accurate), write the story in English in THREE versions: ${LV_RULES}. Write the versions in your own words; do not copy sentences from the article. Also give 6 keywords and 3 comprehension questions answerable at every level. Return ONLY JSON: ${NEWS_JSON}\n\nArticle:\n"""${t.slice(0,12000)}"""`);
-      const n=normNews({...r,id:'p'+Date.now(),date:today(),source:'Pegada por ti',url:$('#pnurl').value.trim(),qs:r.questions});if(n.levels.length<3)throw{};n.real=true;
+    try{const r=await askJSON(`A learner pasted this real news article. Using ONLY facts stated in it (add nothing, invent nothing, keep names, numbers and dates accurate), write the story in English in THREE versions: ${LVR()}. Write the versions in your own words; do not copy sentences from the article. Also give 6 keywords and 3 comprehension questions answerable at every level. Return ONLY JSON: ${NEWS_JSON}\n\nArticle:\n"""${t.slice(0,12000)}"""`);
+      const n=normNews({...r,id:'p'+Date.now(),date:today(),source:'Pegada por ti',url:$('#pnurl').value.trim(),qs:r.questions});if(n.levels.length<3)throw{};n.real=true;n.adv=lvIdx(S.level)>=3;
       S.news=[n,...(S.news||[])].slice(0,12);save();$('#pntx').value='';$('#pnmsg').textContent='';lists();open(n)}catch(err){$('#pnmsg').textContent=aiErr(err)}e.target.disabled=false};
   $('#ngo').onclick=async e=>{e.target.disabled=true;const box=$('#nbox');box.innerHTML='<p class="typing">Escribiendo la historia en tres niveles...</p>';const topic=$('#ntp').value;
-    try{const r=await askJSON(`Write an original, plausible, timeless news-style story for English learners on the topic "${topic}" (topic given in Spanish). No real named people and no claims about specific real recent events; generic places are fine. Write it in THREE versions: ${LV_RULES}. Return ONLY JSON: ${NEWS_JSON} with 6 keywords and 3 questions.`);
-      const n=normNews({...r,id:'g'+Date.now(),topic,qs:r.questions});n.real=false;if(n.levels.length<3)throw{};
+    try{const r=await askJSON(`Write an original, plausible, timeless news-style story for English learners on the topic "${topic}" (topic given in Spanish). No real named people and no claims about specific real recent events; generic places are fine. Write it in THREE versions: ${LVR()}. Return ONLY JSON: ${NEWS_JSON} with 6 keywords and 3 questions.`);
+      const n=normNews({...r,id:'g'+Date.now(),topic,qs:r.questions});n.real=false;n.adv=lvIdx(S.level)>=3;if(n.levels.length<3)throw{};
       S.news=[n,...(S.news||[])].slice(0,12);save();lists();open(n)}catch(err){box.innerHTML=`<p class="notice">${esc(aiErr(err))}</p>`}e.target.disabled=false}};
 
 const normTalk=x=>({id:String(x.id||Math.random()),real:true,title:String(x.title||''),speaker:String(x.speaker||''),year:String(x.year||''),duration:String(x.duration||''),topic:String(x.topic||''),url:httpsUrl(x.url),
@@ -3724,6 +3731,118 @@ if(!document.getElementById('lvchipcss'))document.head.insertAdjacentHTML('befor
     draw();box.scrollIntoView({behavior:'smooth',block:'start'})}}})();
 route();
 
+/* ===== Bloque 8: filtro de nivel en todas las secciones y más contenido por nivel ===== */
+(function(){
+/* --- Más contenido para que cada nivel tenga suficiente --- */
+`A1|What is your favourite food, and why?
+A1|Tell me about your family.
+A1|What do you do at the weekend?
+A2|Describe your last holiday.
+A2|What do you usually do after work or school?
+A2|Tell me about a friend you like spending time with.
+B1|What would you do if you won a lot of money?
+B1|Tell me about a skill you would like to learn and why.
+B2|Should social media companies be responsible for what their users post?
+B2|Is it better to live in the city or in the countryside? Justify your answer.
+B2|What makes a good leader, in your opinion?
+B2|How will the way we travel change in the next twenty years?
+C1|To what extent is success the result of luck rather than effort?
+C1|Should universities focus on preparing students for jobs or on education for its own sake?
+C2|Is privacy an outdated concept in the digital age? Argue your case.
+C2|How far should tradition be allowed to stand in the way of progress?`.split('\n').forEach(l=>{const [lv,t]=l.split('|');if(!SPEAKQ.some(d=>d.t===t))SPEAKQ.push({lv,t})});
+
+`A1|Describe tu habitación: qué hay y de qué color es.
+A1|Escribe un mensaje corto a un amigo para quedar el sábado.
+A1|Cuenta qué haces un día normal, de la mañana a la noche.
+A1|Escribe sobre tu comida favorita y cuándo la comes.
+A2|Escribe una postal desde tus vacaciones: dónde estás, qué haces y qué tiempo hace.
+A2|Escribe un email a un profesor para decir que no puedes ir a clase y por qué.
+A2|Describe a una persona importante en tu vida.
+B1|Escribe un email a tu casero para quejarte de un problema en el piso y pedir una solución.
+B1|Artículo breve: ¿cuál es la mejor manera de aprender un idioma? Da tus consejos.
+B2|Essay (140–190 palabras): ¿Los jóvenes de hoy lo tienen más fácil o más difícil que sus padres?
+B2|Reseña (140–190): reseña un restaurante o un hotel y di si lo recomendarías.
+B2|Informe (140–190): tu jefe quiere saber cómo mejorar las reuniones de equipo. Escribe un informe con recomendaciones.
+C1|Carta formal (220–260): escribe al periódico local para responder a un artículo que critica el uso de bicicletas en la ciudad.
+C2|Reseña (280–320): compara dos adaptaciones al cine o la televisión de una misma novela y valora cuál es más fiel al espíritu del original.
+C2|Informe (280–320): analiza por qué un proyecto de tu empresa no dio los resultados esperados y propón cambios.`.split('\n').forEach(l=>{const [lv,t]=l.split('|');if(!WPROMPTS.some(d=>d.t===t))WPROMPTS.push({lv,t})});
+
+`A1|Me llamo Ana y vivo en Madrid.|My name is Ana and I live in Madrid.
+A1|¿A qué hora abre la tienda?|What time does the shop open?
+A1|No me gusta el café, prefiero el té.|I don't like coffee; I prefer tea.
+A1|Mi hermano es más alto que yo.|My brother is taller than me.
+A1|¿Dónde está la estación de tren?|Where is the train station?
+B2|Para cuando llegues, ya habremos terminado.|By the time you arrive, we'll have finished.
+B2|Debería haberte avisado antes.|I should have let you know earlier.
+B2|No estoy acostumbrado a levantarme tan temprano.|I'm not used to getting up so early.
+B2|Me hicieron esperar casi una hora.|They made me wait for almost an hour.
+B2|Por mucho que lo intente, no consigo entenderlo.|However hard I try, I can't understand it.
+C1|Apenas había salido de casa cuando empezó a llover.|No sooner had I left the house than it started to rain.
+C1|Lo que más me molesta es su falta de puntualidad.|What annoys me most is his lack of punctuality.
+C1|De haberlo sabido, no habría venido.|Had I known, I wouldn't have come.
+C1|Se le da muy bien resolver conflictos.|She's very good at resolving conflicts.
+C1|No es que no quiera ayudarte, es que no puedo.|It's not that I don't want to help you; it's that I can't.
+C1|Se supone que el informe estaba listo ayer.|The report was supposed to be ready yesterday.
+C2|No hay mal que por bien no venga.|Every cloud has a silver lining.
+C2|Por más vueltas que le doy, no le encuentro sentido.|No matter how much I mull it over, I can't make sense of it.
+C2|Dicho sea de paso, nadie se molestó en consultarnos.|Incidentally, nobody bothered to consult us.
+C2|Lejos de calmar los ánimos, sus palabras echaron leña al fuego.|Far from calming things down, his words added fuel to the fire.
+C2|Ni que decir tiene que la propuesta quedó en papel mojado.|Needless to say, the proposal came to nothing.
+C2|A falta de pruebas concluyentes, conviene ser prudente.|In the absence of conclusive evidence, it would be wise to tread carefully.`.split('\n').forEach(l=>{const [lv,es,en]=l.split('|');if(!TRANS.some(d=>d.es===es))TRANS.push({es,en,lv})});
+
+[{id:'nego',title:'Negociar un contrato',lv:'C1',desc:'Negocia precio, plazos y condiciones con un proveedor.',role:'a tough but fair sales director negotiating a supply contract with the learner; defend your margins, make counter-offers and only concede in exchange for something',open:"Thanks for making time for this. I've looked at your counter-proposal and, frankly, the price you're suggesting doesn't work for us. Shall we talk it through?"},
+ {id:'seminar',title:'Seminario universitario',lv:'C1',desc:'Discute una lectura académica y defiende tu interpretación.',role:'a university tutor leading a seminar on a reading about the effects of social media on democracy; ask probing questions, challenge vague claims and ask for evidence',open:"Right, let's get started. What did you make of the central argument in this week's reading? Was it convincing?"},
+ {id:'appraisal',title:'Evaluación de desempeño',lv:'C1',desc:'Pide un ascenso y responde a críticas sobre tu trabajo.',role:"the learner's line manager in an annual performance review; acknowledge achievements but raise two specific concerns and be cautious about a promotion",open:"So, thanks for filling in the self-assessment. Before we get into the details, how do you feel this year has gone overall?"},
+ {id:'press',title:'Rueda de prensa',lv:'C2',desc:'Responde a periodistas incisivos como portavoz.',role:'an incisive journalist at a press conference questioning the learner, who is the spokesperson for a company accused of misleading customers; ask pointed follow-up questions and spot evasive answers',open:"Thank you. My question is quite simple: when did your company first become aware that the figures in its advertising were inaccurate?"},
+ {id:'mediate',title:'Mediación diplomática',lv:'C2',desc:'Media entre dos partes enfrentadas con tacto y precisión.',role:'a representative of one side in a heated dispute between two neighbouring councils over a shared river; the learner is the neutral mediator; be emotional, use subtle language and test their diplomacy',open:"With respect, we've been patient for years. Every time we raise the issue of water levels we're fobbed off with promises. Why should this meeting be any different?"},
+ {id:'debatec2',title:'Debate de alto nivel',lv:'C2',desc:'Debate un tema complejo con matices y argumentos sofisticados.',role:'an erudite opponent in a formal debate; choose a nuanced ethical or political motion, argue the opposite side with sophisticated reasoning and expect the learner to rebut precisely',open:"The motion before us is: 'This house believes that free speech should have no legal limits.' I'll be opposing it. Would you care to open?"}
+].forEach(s=>{if(!SCENARIOS.some(x=>x.id===s.id))SCENARIOS.push(s)});
+
+/* --- Filtro de nivel común --- */
+const lvRange=s=>{s=String(s||'');if(!s||/todos/i.test(s))return [0,LEVELS.length-1];const m=s.match(/[ABC][12]/g);if(!m)return [0,LEVELS.length-1];const a=m.map(lvIdx);return [Math.min(...a),Math.max(...a)]};
+const lvOk2=(itemLv,f)=>{if(f==='all')return true;const t=lvIdx(f==='mine'?S.level:f);const [a,b]=lvRange(itemLv);return t>=a&&t<=b};
+const lvf=key=>(S.lvf||{})[key]||'mine';
+function lvBar(anchor,key,apply,pos){const bar=document.createElement('div');bar.className='row lvchips';
+  const paint=()=>{const f=lvf(key);bar.innerHTML=`<span class="small muted">Nivel</span>${[['mine',`Mi nivel (${S.level})`],...LEVELS.map(l=>[l,l]),['all','Todos']].map(([v,t])=>`<button class="pill ${v===f?'on':''}" data-lvf="${v}" type="button">${t}</button>`).join('')}`;
+    bar.querySelectorAll('[data-lvf]').forEach(b=>b.onclick=()=>{S.lvf={...(S.lvf||{}),[key]:b.dataset.lvf};save();paint();apply(b.dataset.lvf)})};
+  paint();anchor.insertAdjacentElement(pos||'beforebegin',bar);apply(lvf(key));return bar}
+window.lvBar=lvBar;
+const emptyNote=(after,html)=>{let n=after.parentElement.querySelector(':scope > .lvempty');if(!n){n=document.createElement('div');n.className='notice lvempty';after.insertAdjacentElement('afterend',n)}n.innerHTML=html||'';n.hidden=!html;return n};
+const lvName=f=>f==='mine'?S.level:f;
+function filterGrid(grid,sel,lvOf,f){let n=0;grid.querySelectorAll(sel).forEach(b=>{const ok=lvOk(lvOf(b),f);b.hidden=!ok;if(ok)n++});return n}
+
+/* Lectura */
+const _lec=VIEWS.lectura;VIEWS.lectura=el=>{_lec(el);const g=el.querySelector('.grid');if(!g)return;
+  lvBar(g,'lectura',f=>{const n=filterGrid(g,'[data-r]',b=>READINGS.find(r=>r.id===b.dataset.r)?.lv,f);
+    emptyNote(g,n?'':`No hay textos fijos de ${lvName(f)}. Pulsa <b>Generar texto con IA</b> y te escribe uno nuevo de ese nivel.`);
+    const b=el.querySelector('#rgen');if(b)b.textContent=`Generar texto ${window.curLv('lectura')} con IA`})};
+
+/* Escucha · diálogos */
+const _dd=drawDlg;drawDlg=box=>{_dd(box);const g=box.querySelector('.grid');if(!g)return;
+  lvBar(g,'dialogos',f=>{const n=filterGrid(g,'[data-d]',b=>DIALOGS.find(d=>d.id===b.dataset.d)?.lv,f);
+    const note=emptyNote(g,n?'':`No hay diálogos fijos de ${lvName(f)}. En <b>Situaciones reales</b> la IA te crea conversaciones nuevas de ese nivel. <button class="btn sm" type="button" id="goreal">Ir a Situaciones reales</button>`);
+    note.querySelector('#goreal')?.addEventListener('click',()=>{S.listenLv=window.curLv('dialogos');save();document.querySelector('#lt [data-t="real"]')?.click()})})};
+
+/* Situaciones (conversación con IA) */
+const _conv=VIEWS.conversacion;VIEWS.conversacion=el=>{_conv(el);const g=el.querySelector('.grid');if(!g)return;
+  lvBar(g,'situaciones',f=>{const n=filterGrid(g,'[data-s]',b=>SCENARIOS.find(s=>s.id===b.dataset.s)?.lv,f);emptyNote(g,n?'':'No hay situaciones de ese nivel. Prueba con «Todos».')})};
+
+/* Gramática */
+const _gr=VIEWS.gramatica;VIEWS.gramatica=el=>{_gr(el);
+  const secs=[...el.querySelectorAll('.pill.lv')].map(p=>p.closest('.col')).filter((c,i,a)=>c&&c.querySelector('[data-g]')&&a.indexOf(c)===i);if(!secs.length)return;
+  secs.forEach(c=>c.dataset.lvsec=c.querySelector('.pill.lv').textContent.trim());
+  lvBar(secs[0],'gramatica',f=>{let n=0;secs.forEach(c=>{const ok=lvOk(c.dataset.lvsec,f);c.hidden=!ok;if(ok)n++});emptyNote(secs[secs.length-1],n?'':'No hay lecciones de ese nivel.')})};
+
+/* Expresiones */
+const _xp=VIEWS.expresiones;VIEWS.expresiones=el=>{_xp(el);const tabs=el.querySelector('#xt');if(!tabs)return;
+  lvBar(tabs,'expresiones',f=>{const vis=[];tabs.querySelectorAll('[data-c]').forEach(b=>{const ok=lvOk(XDECKS.find(d=>d.id===b.dataset.c)?.lv,f);b.hidden=!ok;if(ok)vis.push(b)});
+    if(!vis.length){tabs.querySelectorAll('[data-c]').forEach(b=>b.hidden=false);return}
+    if(!vis.some(b=>b.classList.contains('on')))vis[0].click()})};
+
+/* Noticias: muestra cada versión con su nivel */
+if(!document.getElementById('lvcss'))document.head.insertAdjacentHTML('beforeend','<style id="lvcss">.lvchips{gap:6px;flex-wrap:wrap;align-items:center}.lvchips .pill{cursor:pointer;border:0}.lvchips .pill.on{background:var(--accent);color:#fff}.grid>[hidden],.tabs>[hidden],[data-lvsec][hidden],.lvempty[hidden]{display:none!important}</style>');
+})();
+route();
 </script>
 <script>/* ============ Ajustes de la versión app (sin Claude) ============ */
 (function(){
