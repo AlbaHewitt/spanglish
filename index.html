@@ -3701,6 +3701,27 @@ const _voc7=VIEWS.vocabulario;VIEWS.vocabulario=el=>{regAI();_voc7(el);const hea
     el.querySelectorAll('[data-lvf]').forEach(x=>x.classList.toggle('on',x.dataset.lvf===v));if(!shown&&v!=='all')apply('all')};
   el.querySelectorAll('[data-lvf]').forEach(b=>b.onclick=()=>{S.deckLv=b.dataset.lvf;save();apply(b.dataset.lvf)});apply(f)}})();
 if(!document.getElementById('lvchipcss'))document.head.insertAdjacentHTML('beforeend','<style id="lvchipcss">.lvchips .pill.on{background:var(--accent,#3b5bdb);color:#fff}.grid .deck[hidden]{display:none}</style>');
+
+/* --- Repaso aleatorio: tarjetas mezcladas de todos los mazos del filtro elegido --- */
+(function(){const _v=VIEWS.vocabulario;VIEWS.vocabulario=el=>{_v(el);const go=el.querySelector('#go');if(!go)return;
+  go.insertAdjacentHTML('afterend','<button class="btn" id="rndgo">Aleatorio</button>');
+  el.querySelector('#rndgo').onclick=()=>{const f=S.deckLv||'mine';
+    const ok=d=>f==='all'||(f==='mine'?(d.own||String(d.id).startsWith('v:ai-')||String(d.lv).includes(S.level)):String(d.lv).includes(f));
+    let pool=[...new Set(DECKS.filter(ok).flatMap(d=>d.cards.map(c=>c.id)))];if(pool.length<5)pool=Object.keys(CARDS);
+    const q=shuffle(pool).slice(0,20);const total=q.length;let done=0,right=0;const box=el.querySelector('#sess');
+    const label=f==='all'?'todos los mazos':f==='mine'?`tu nivel (${S.level})`:`nivel ${f}`;
+    const draw=()=>{if(!q.length){box.innerHTML=`<div class="card col pop"><h3>Repaso aleatorio terminado</h3><p class="muted">${right} de ${done} a la primera. Las que fallaste vuelven antes en tu repaso.</p><div class="row"><button class="btn pri" id="rndmore">Otras 20</button><button class="btn" id="close">Cerrar</button></div></div>`;
+        box.querySelector('#rndmore').onclick=()=>el.querySelector('#rndgo').click();box.querySelector('#close').onclick=()=>route();return}
+      const id=q[0],c=CARDS[id],rev=S.settings.dir==='es';
+      box.innerHTML=`<div class="card flash pop"><div class="row" style="justify-content:space-between;width:100%"><span class="pill">${done}/${total}</span><span class="pill sun">Aleatorio · ${esc(label)}</span></div>
+        <div class="row" style="justify-content:center">${rev?'':sayBtn(c.en)}<span class="w">${esc(rev?c.es:c.en)}</span></div>
+        <div id="back" hidden class="col" style="align-items:center;gap:10px"><div class="row" style="justify-content:center">${rev?sayBtn(c.en):''}<span class="tr">${esc(rev?c.en:c.es)}</span></div><div class="row" style="justify-content:center">${sayBtn(c.ex,'ghost')}<span class="ex">${esc(c.ex)}</span></div></div>
+        <button class="btn pri" id="show">Mostrar respuesta</button>
+        <div class="grades" id="grades" hidden>${['Otra vez','Difícil','Bien','Fácil'].map((l,k)=>`<button class="g${k}" data-g="${k}">${l}</button>`).join('')}</div></div>`;
+      if(!rev)speak(c.en);
+      box.querySelector('#show').onclick=()=>{box.querySelector('#back').hidden=false;box.querySelector('#show').hidden=true;box.querySelector('#grades').hidden=false;if(rev)speak(c.en)};
+      box.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=+b.dataset.g;grade(id,g);q.shift();if(g===0){q.splice(Math.min(3,q.length),0,id)}else{done++;if(g>=2)right++;addXP(2,'cards')}save();draw()})};
+    draw();box.scrollIntoView({behavior:'smooth',block:'start'})}}})();
 route();
 
 </script>
