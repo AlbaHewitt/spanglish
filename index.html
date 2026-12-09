@@ -3654,8 +3654,8 @@ const LT=[['conv','Conversación cotidiana','listenMC','ONE set: a natural, unsc
 const RESOURCES=[['BBC Learning English · 6 Minute English','https://www.bbc.co.uk/learningenglish/english/features/6-minute-english'],['British Council · LearnEnglish (listening)','https://learnenglish.britishcouncil.org/skills/listening'],['VOA Learning English','https://learningenglish.voanews.com/'],['TED Talks (con transcripción)','https://www.ted.com/talks']];
 const _esc7=VIEWS.escucha;VIEWS.escucha=el=>{_esc7(el);const tabs=el.querySelector('#lt');if(!tabs)return;
   tabs.insertAdjacentHTML('afterbegin','<button data-t="real">Situaciones reales</button>');const btn=tabs.querySelector('[data-t="real"]');
-  const draw=()=>{tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));const body=el.querySelector('#lbody');let lv=S.listenLv||S.level;
-    const paint=()=>{body.innerHTML=`<div class="col" style="gap:12px;margin-top:12px"><p class="small muted">Audios nuevos cada vez, con voces naturales y acentos distintos, como en la vida real y en los exámenes. Se escucha dos veces y la transcripción aparece al final.</p>
+  const draw=()=>{stopSpeak();tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));const body=el.querySelector('#lbody');let lv=S.listenLv||S.level;
+    const paint=()=>{body.innerHTML=`<div class="col" style="gap:12px;margin-top:12px"><p class="small muted">Audios nuevos cada vez, con voces naturales y acentos distintos, como en la vida real y en los exámenes. Escúchalo como en el examen y abre la transcripción solo al terminar.</p>
       <div class="row"><span class="small muted">Nivel</span><select id="rlv" style="width:auto">${LEVELS.map(l=>`<option ${l===lv?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="lgroup">${LT.map(([id,n,k])=>`<button class="lrow" data-rl="${id}">${icoBox('escucha',TINT.escuchar)}<span class="lt"><b>${n}</b><small>${k==='listenMC'?'Preguntas de opción múltiple':k==='listenGap'?'Completa lo que oyes':'Relaciona cada persona con su idea'}</small></span>${prPill2(id)}${chev}</button>`).join('')}</div>
       <div id="rlbox"></div>
