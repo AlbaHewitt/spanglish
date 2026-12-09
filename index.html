@@ -302,7 +302,19 @@ window.SPANGLISH_APP=true;
       stop:async()=>{try{rec?.stop()}catch(e){}on=false}}}
   /* Descargas: copia de seguridad como archivo */
   const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
-  const caps={db,dictation,downloads};
+  /* IA: Gemini a través del servidor intermedio, con el código familiar guardado en este dispositivo */
+  let ai={};try{ai=JSON.parse(localStorage.getItem('spg-ai')||'{}')}catch(e){}
+  const AI_URL=ai.url||'https://spanglish-ai.hewitt-alba.workers.dev/';
+  const okURL=/^(https:\/\/|http:\/\/localhost[:/])/.test(AI_URL);
+  window.SPANGLISH_AI={url:AI_URL,code:ai.code||'',ok:okURL};
+  const callAI=async(prompt,tier,code)=>{let r;
+    try{r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json','X-Spanglish-Code':code},body:JSON.stringify({prompt,tier})})}catch(e){throw {code:'offline'}}
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw {code:j.error==='bad_code'?'not_granted':j.error==='rate_limited'?'rate_limited':j.error||'unavailable'};
+    return j.data};
+  window.SPANGLISH_AI.test=code=>callAI('Reply with this JSON exactly: {"ok":true}','quick',code);
+  const sample=okURL&&ai.code?{json:(prompt,o={})=>callAI(prompt,o.modelTier==='quick'?'quick':'main',ai.code)}:null;
+  const caps={db,dictation,downloads,sample};
   window.claude={use:async n=>caps[n]||null};
 })();
 </script>
@@ -925,7 +937,7 @@ function stopSpeak(){try{tts?.stop()}catch(e){}try{speechSynthesis.cancel()}catc
 function micToggle(target,btn){if(!dict)return;if(dict.active()){dict.stop();return}micT=target;
   dict.start({language:'en-US'}).catch(e=>{target.error?.(e?.code)})}
 async function askJSON(prompt,tier){if(!sample)throw {code:'unavailable'};return sample.json(prompt,{modelTier:tier||'default',cache:false})}
-const aiErr=e=>e?.code==='rate_limited'?'Has hecho muchas consultas seguidas. Espera un momento y vuelve a intentarlo.':e?.code==='not_granted'?'No se concedió permiso para usar Claude en esta página. Puedes activarlo en el menú de permisos del artefacto.':'No se pudo contactar con la IA. Inténtalo otra vez.';
+const aiErr=e=>e?.code==='rate_limited'?'Has hecho muchas consultas seguidas. Espera un momento y vuelve a intentarlo.':e?.code==='not_granted'?'El código familiar no es correcto. Revísalo en Ajustes.':'No se pudo contactar con la IA. Inténtalo otra vez.';
 
 /* ============================== HELPERS ============================== */
 const $=s=>document.querySelector(s);
@@ -1158,7 +1170,7 @@ function drawOpen(box){let lv=S.level;
     box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="pill lv">${q.lv}</span><button class="btn sm ghost" id="on">Otra pregunta</button></div>
      <div class="row">${sayBtn(q.t)}<p class="quote">${esc(q.t)}</p></div><p class="small muted">Habla entre 30 segundos y 1 minuto. No pasa nada si dudas: usa expresiones como <i>Let me think...</i> o <i>To be honest...</i></p>
      <div class="col oz">${micUI('Tu respuesta aparecerá aquí (o escríbela)')}</div><div class="row"><button class="btn pri ai-only" id="oe">Corregir mi respuesta</button></div><div id="ores"></div>
-     <div class="need-ai notice">Esta versión no incluye la corrección con IA.</div></div>`;
+     <div class="need-ai notice">Para corregir con IA, activa el código familiar en Ajustes.</div></div>`;
     box.querySelector('#on').onclick=next;micField(box.querySelector('.oz'),{});
     box.querySelector('#oe').onclick=async()=>{const txt=box.querySelector('.said').value.trim();if(!txt)return;addXP(4,'speak');await correctText(box.querySelector('#ores'),txt,`Spoken answer (transcribed from speech, so ignore punctuation and capitalisation) to the question: "${q.t}"`)};speak(q.t)};next()}
 
@@ -1198,7 +1210,7 @@ addEventListener('scroll',()=>{const t=$('#tip');if(t)t.hidden=true},{passive:tr
 /* ---------- Escritura ---------- */
 VIEWS.escritura=el=>{let tab='essay';
   el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Escribe y aprende de tus errores</span><h1>Escritura</h1><p>Redacta textos reales y recibe una corrección detallada con explicaciones en español, o traduce frases que suelen causar problemas.</p></div></div>
-  <div class="need-ai notice">Esta versión no corrige con IA: en traducción verás la respuesta modelo para compararla con la tuya.</div>
+  <div class="need-ai notice">Para que la IA corrija, activa el código familiar en Ajustes. En traducción verás igualmente la respuesta modelo.</div>
   <div class="tabs" id="wt"><button data-t="essay">Redacción</button><button data-t="tr">Traducción</button></div><div id="wbody"></div>`;
   const tabs=()=>{el.querySelectorAll('#wt button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));(tab==='essay'?drawEssay:drawTrans)($('#wbody'))};
   el.querySelectorAll('#wt button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;tabs()});tabs()};
@@ -1227,7 +1239,7 @@ function drawTrans(box){const order=shuffle(TRANS);let i=0;
 let CHAT=null;
 VIEWS.conversacion=el=>{
   el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Práctica real</span><h1>Situaciones</h1><p>Habla o escribe con un compañero que se adapta a tu nivel (${S.level}), te corrige con tacto y te da pistas cuando te bloqueas.</p></div></div>
-  <div class="need-ai notice">Las conversaciones funcionan al abrir esta app en claude.ai, donde Claude hace de tu compañero.</div>
+  <div class="need-ai notice">Para conversar, activa la IA con el código familiar en Ajustes.</div>
   <div class="grid">${SCENARIOS.map(s=>`<button class="card deck" data-s="${s.id}"><div class="row" style="justify-content:space-between"><h3>${esc(s.title)}</h3><span class="pill lv">${s.lv}</span></div><span class="small muted">${esc(s.desc)}</span></button>`).join('')}</div><div id="cbox"></div>`;
   el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>openChat(SCENARIOS.find(s=>s.id===b.dataset.s)))};
 function openChat(sc){const saved=sc.persist&&S.chats?.[sc.id]?.length?S.chats[sc.id]:null;CHAT={sc,msgs:saved||[{role:'ai',text:sc.open}],busy:false};const box=$('#cbox');
@@ -1633,7 +1645,7 @@ document.addEventListener('click',async e=>{const w=e.target.closest('.wd');let 
   if(!pop){pop=document.createElement('div');pop.id='wpop';pop.className='wpop';document.body.append(pop)}
   const word=w.textContent,blk=(w.closest('[data-tap]')||w.parentElement).textContent;
   const sent=(blk.split(/(?<=[.!?])\s+/).find(s=>s.includes(word))||blk).slice(0,300);
-  pop.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>${esc(word)}</b>${sayBtn(word,'sm')}</div><div id="wpt" class="small">${sample?'Traduciendo...':'La corrección de traducciones no está incluida en esta versión.'}</div><div id="wpa"></div>`;
+  pop.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>${esc(word)}</b>${sayBtn(word,'sm')}</div><div id="wpt" class="small">${sample?'Traduciendo...':'Para corregir traducciones, activa la IA con el código familiar en Ajustes.'}</div><div id="wpa"></div>`;
   pop.hidden=false;const b=w.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-268,b.left))+'px';pop.style.top=Math.min(innerHeight-150,b.bottom+6)+'px';speak(word);
   if(!sample)return;const k=word.toLowerCase()+'|'+sent;
   try{const r=LKC[k]||(LKC[k]=await lookup(word,sent));if(pop.hidden)return;
@@ -1722,7 +1734,7 @@ function drawFixer(box){let text='';try{text=localStorage.getItem(KEY+'-fix')||'
   box.innerHTML=`<div class="card col"><div class="col" style="gap:4px"><h3>Corrector de textos</h3><span class="small muted">Pega un email, un mensaje o un trabajo. Te marca errores, frases poco claras y el tono, y puedes aceptar cada sugerencia con un toque.</span></div>
    <textarea id="fxt" placeholder="Paste or write your English text here...">${esc(text)}</textarea>
    <div class="row" style="justify-content:space-between"><div class="row"><label class="small muted" for="fxg">Quiero que suene</label><select id="fxg" style="width:auto"><option value="neutral, clear and natural">Natural</option><option value="formal and professional (work emails)">Formal (trabajo)</option><option value="friendly and casual">Cercano (amigos)</option><option value="academic">Académico</option><option value="confident and persuasive">Seguro y persuasivo</option></select></div><button class="btn pri ai-only" id="fxgo">Revisar</button></div>
-   <div class="need-ai notice">El corrector usa IA y no está incluido en esta versión.</div><div id="fxr"></div></div>`;
+   <div class="need-ai notice">El corrector usa IA: actívala con el código familiar en Ajustes.</div><div id="fxr"></div></div>`;
   const ta=box.querySelector('#fxt'),out=box.querySelector('#fxr');ta.oninput=()=>{try{localStorage.setItem(KEY+'-fix',ta.value)}catch(e){}};
   const marked=()=>{let t=ta.value,html='',pos=0;const spans=[];issues.forEach((x,k)=>{if(x.done)return;const i=t.indexOf(x.original,0);if(i<0||!x.original)return;if(spans.some(s=>i<s.e&&i+x.original.length>s.s))return;spans.push({s:i,e:i+x.original.length,k})});
     spans.sort((a,b)=>a.s-b.s).forEach(s=>{html+=esc(t.slice(pos,s.s))+`<mark class="fx" style="--mc:${KIND[issues[s.k].type]?.[1]||'var(--sun)'}" data-fk="${s.k}">${esc(t.slice(s.s,s.e))}</mark>`;pos=s.e});return html+esc(t.slice(pos))};
@@ -1847,7 +1859,7 @@ const tutorExtra='You are a speaking tutor. Keep the learner talking: ask one fo
 const face=(t,sz=56)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 56 56" aria-hidden="true" class="face"><circle cx="28" cy="28" r="27" fill="${t.col}"/><circle cx="28" cy="24" r="11" fill="var(--skin)"/><path d="M10 50c3-10 10-14 18-14s15 4 18 14" fill="var(--skin)"/><circle cx="24" cy="23" r="1.6" fill="var(--ink)"/><circle cx="32" cy="23" r="1.6" fill="var(--ink)"/><path class="mouth" d="M24 29q4 3 8 0" stroke="var(--ink)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
 VIEWS.tutor=el=>{
   el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Habla sin vergüenza</span><h1>Tutor por voz</h1><p>Elige un tutor con su propio acento y habla con él con el micrófono. Te contesta en voz alta y, en cada mensaje tuyo, puedes pulsar <b>Analizar</b> para ver tu nota de gramática, vocabulario y naturalidad, y repetir la versión correcta para medir tu pronunciación.</p></div></div>
-  ${NOMIC}<div class="need-ai notice">El tutor funciona al abrir esta app en claude.ai.</div>
+  ${NOMIC}<div class="need-ai notice">Para hablar con el tutor, activa la IA con el código familiar en Ajustes.</div>
   <div class="grid">${TUTORS.map(t=>`<button class="card deck" data-tu="${t.id}"><div class="row">${face(t)}<div class="col" style="gap:0"><h3>${t.name}</h3><span class="small muted">${t.flag}</span></div></div><span class="small muted">${esc(t.desc)}</span></button>`).join('')}</div><div id="cbox"></div>`;
   el.querySelectorAll('[data-tu]').forEach(b=>b.onclick=()=>{const t=TUTORS.find(x=>x.id===b.dataset.tu);openChat({id:'tutor-'+t.id,title:`Hablando con ${t.name}`,role:t.role,open:t.open,voice:t.voice,extra:tutorExtra,face:face(t,40)})})};
 const PARTNERS=[
@@ -1857,7 +1869,7 @@ const PARTNERS=[
 const partnerExtra='This is a casual language-exchange chat between two people, like on a language exchange app. Be a real person: share your own opinions and little stories from your life, ask about theirs, use informal spoken English (contractions, "haha", the occasional emoji is fine). You are learning Spanish: roughly every 4 replies, ask the learner how to say something in Spanish or try a short Spanish phrase and ask if it is correct; thank them when they help. Remember what they told you earlier.';
 VIEWS.intercambio=el=>{S.chats=S.chats||{};
   el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Intercambio de idiomas</span><h1>Intercambio</h1><p>Chatea como si fuera un intercambio: tus compañeros son nativos que están aprendiendo español, así que a veces te preguntarán a ti. Recuerdan lo que habláis y te corrigen los mensajes al momento.</p></div></div>
-  <div class="need-ai notice">El intercambio funciona al abrir esta app en claude.ai.</div>
+  <div class="need-ai notice">Para el intercambio, activa la IA con el código familiar en Ajustes.</div>
   <p class="small muted">Son compañeros simulados por la IA, no personas reales: puedes equivocarte sin ninguna presión.</p>
   <div class="grid">${PARTNERS.map(p=>`<button class="card deck" data-pa="${p.id}"><div class="row">${face(p)}<div class="col" style="gap:0"><h3>${p.name}, ${p.age}</h3><span class="small muted">${esc(p.from)}</span></div></div><span class="small"><b>Aprende:</b> ${esc(p.learn)}</span><span class="small muted">Le gusta: ${esc(p.likes)}</span>${S.chats['ix-'+p.id]?.length?`<span class="pill ok">${S.chats['ix-'+p.id].length} mensajes</span>`:''}</button>`).join('')}</div><div id="cbox"></div>`;
   el.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{const p=PARTNERS.find(x=>x.id===b.dataset.pa);
@@ -2173,7 +2185,7 @@ async function genPart(ex,p,box){let extra='';
   const d=await askJSON(`You are an expert item writer for the ${ex.name} exam (${ex.lv}). Create ORIGINAL practice material (never copy real exam papers) for the "${p.paperName}" paper, Part ${p.n}: "${p.name}". Format: ${p.f}.${extra} Match the real exam's difficulty, length and style as closely as possible. Explanations and why_es must be in Spanish, short and useful (mention the trick the item tests). Return ONLY JSON in this shape: ${SHAPES[p.kind==='typed'?'typed':p.kind]}`);
   return d}
 function runPart(box,ex,p){const cat=exKey(ex,p);stopSpeak();
-  if(!sample){box.innerHTML=`<div class="notice">Esta práctica la genera la IA y no está incluida en esta versión. Prueba los exámenes oficiales de muestra de arriba.</div>`;return}
+  if(!sample){box.innerHTML=`<div class="notice">Esta práctica la genera la IA: actívala con el código familiar en Ajustes. Mientras tanto, prueba los exámenes oficiales de muestra de arriba.</div>`;return}
   box.innerHTML='<p class="typing">Preparando un ejercicio nuevo con el formato real...</p>';
   const again=()=>runPart(box,ex,p);
   genPart(ex,p,box).then(d=>renderPart(box,ex,p,d,cat,again)).catch(e=>{box.innerHTML=`<p class="notice">${esc(aiErr(e))}</p><div><button class="btn sm" id="rp">Reintentar</button></div>`;box.querySelector('#rp').onclick=again})}
@@ -2775,15 +2787,29 @@ route();
 <script>/* ============ Ajustes de la versión app (sin Claude) ============ */
 (function(){
   /* Sin IA: fuera el tutor, el intercambio y las situaciones */
-  const AI=['tutor','intercambio','conversacion'];
+  const HASAI=!!(window.SPANGLISH_AI.code&&window.SPANGLISH_AI.ok);
+  const AI=HASAI?[]:['tutor','intercambio','conversacion'];
   const pr=SECTIONS.find(s=>s.id==='practicar');pr.items=pr.items.filter(i=>!AI.includes(i[0]));
-  pr.items.find(i=>i[0]==='habla')[2]='Shadowing y preguntas con el micrófono';
+  if(!HASAI)pr.items.find(i=>i[0]==='habla')[2]='Shadowing y preguntas con el micrófono';
   for(const id of AI)VIEWS[id]=el=>{location.replace('#practicar')};
   const _h=VIEWS.hoy;VIEWS.hoy=el=>{_h(el);const a=el.querySelector('.plan a[href="#tutor"]');if(!a)return;const ok=(D().read||0)>=1;
     a.href='#lectura';a.classList.toggle('ok',ok);a.querySelector('.chk').classList.toggle('on',ok);a.querySelector('.lt b').textContent='Lee un texto con audio';a.querySelector('.lt small').textContent='Lectura o noticia';
     const n=el.querySelectorAll('.plan a.ok').length,t=el.querySelectorAll('.plan a').length;const pill=el.querySelector('.plan')?.previousElementSibling?.querySelector('.pill');if(pill)pill.textContent=`${n}/${t}`;
     const c=el.querySelector('a.btn.big[href="#tutor"]');if(c){const nx=[...el.querySelectorAll('.plan a:not(.ok)')][0];if(nx){c.href=nx.getAttribute('href');c.textContent='Continuar: '+nx.querySelector('.lt b').textContent.toLowerCase()}}};
-  const _aj=VIEWS.ajustes;VIEWS.ajustes=el=>{_aj(el);el.querySelector('#svoice')?.closest('.row,div')?.remove();el.querySelector('#bkdl')&&(el.querySelector('#bkdl').hidden=false)};
+  const _aj=VIEWS.ajustes;VIEWS.ajustes=el=>{_aj(el);const A=window.SPANGLISH_AI;
+    el.querySelector('#profcard')?.insertAdjacentHTML('beforebegin',`<div class="card col" id="aicard"><h2>Inteligencia artificial</h2>
+      <div class="sync ${HASAI?'ok':''}"><span class="sdot"></span><span>${HASAI?'<b>Activada.</b> Tutor por voz, intercambio, situaciones, correcciones y exámenes con IA (Gemini).':'<b>Desactivada.</b> Escribe el código familiar para activar el tutor, las correcciones y las prácticas con IA.'}</span></div>
+      <form class="col" id="aif" style="gap:8px"><label for="aicode" class="small muted">Código familiar</label><input id="aicode" type="password" autocomplete="off" placeholder="${HASAI?'••••••••':'Escribe el código'}">
+      <span class="perr small" id="aierr" hidden></span>
+      <div class="row"><button class="btn pri" type="submit">${HASAI?'Cambiar código':'Activar'}</button>${HASAI?'<button class="btn" type="button" id="aioff">Desactivar en este dispositivo</button>':''}</div></form>
+      <p class="small muted">Lo que escribes a la IA se envía a Google Gemini para generar la respuesta. No escribas datos personales.</p></div>`);
+    const f=el.querySelector('#aif'),err=el.querySelector('#aierr'),inp=el.querySelector('#aicode');inp.oninput=()=>err.hidden=true;
+    f.onsubmit=async e=>{e.preventDefault();const c=inp.value.trim();if(!c){err.textContent='Escribe el código primero';err.hidden=false;return}
+      if(!A.ok){err.textContent='Falta configurar la dirección del servidor de IA en esta versión.';err.hidden=false;return}
+      const b=f.querySelector('button[type=submit]');b.disabled=true;b.textContent='Comprobando…';
+      try{const r=await A.test(c);if(!r)throw {code:'bad_output'};localStorage.setItem('spg-ai',JSON.stringify({code:c}));toast('IA activada');setTimeout(()=>location.reload(),600)}
+      catch(x){b.disabled=false;b.textContent=HASAI?'Cambiar código':'Activar';err.textContent=x.code==='not_granted'?'Ese código no es correcto.':x.code==='offline'?'No hay conexión. Inténtalo con internet.':x.code==='rate_limited'?'Demasiadas consultas seguidas. Espera un minuto.':'El servidor de IA no responde ahora. Inténtalo más tarde.';err.hidden=false}};
+    el.querySelector('#aioff')?.addEventListener('click',()=>{localStorage.removeItem('spg-ai');toast('IA desactivada');setTimeout(()=>location.reload(),600)});el.querySelector('#svoice')?.closest('.row,div')?.remove();el.querySelector('#bkdl')&&(el.querySelector('#bkdl').hidden=false)};
 
   /* Instalar la app */
   let deferred=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;route()});
