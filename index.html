@@ -313,7 +313,12 @@ window.SPANGLISH_APP=true;
     if(!r.ok)throw {code:j.error==='bad_code'?'not_granted':j.error==='rate_limited'?'rate_limited':j.error||'unavailable'};
     return j.data};
   window.SPANGLISH_AI.test=code=>callAI('Reply with this JSON exactly: {"ok":true}','quick',code);
-  const sample=okURL&&ai.code?{json:(prompt,o={})=>callAI(prompt,o.modelTier==='quick'?'quick':'main',ai.code)}:null;
+  let sample=null;
+  if(okURL&&ai.code){
+    /* Respuesta en texto (p. ej. "Pregúntale al profe"): se pide como JSON {"text":...} al servidor */
+    sample=async(prompt,o={})=>{const d=await callAI(prompt+'\n\nReturn ONLY JSON: {"text":"your complete answer as plain text, with \\n for line breaks"}',o.modelTier==='quick'?'quick':'main',ai.code);
+      const text=String(d&&typeof d==='object'?(d.text??''):d??'');o.onText?.({text});return {text}};
+    sample.json=(prompt,o={})=>callAI(prompt,o.modelTier==='quick'?'quick':'main',ai.code)}
   const caps={db,dictation,downloads,sample};
   window.claude={use:async n=>caps[n]||null};
 })();
@@ -878,7 +883,7 @@ const SPEAKQ=SPEAK_Q.split('\n').map(l=>{const [lv,t]=l.split('|');return {lv,t}
 const WPROMPTS=WRITE_PROMPTS.split('\n').map(l=>{const [lv,t]=l.split('|');return {lv,t}});
 const TRANS=TRANSLATE.split('\n').map(l=>{const [es,en]=l.split('|');return {es,en}});
 const PLACE=PLACEMENT.split('\n').map(l=>{const [lv,q,o,a]=l.split('|');return {lv,q,opts:o.split(';'),a:+a}});
-const LEVELS=['A1','A2','B1','B2','C1'];
+const LEVELS=['A1','A2','B1','B2','C1','C2'];
 const lvIdx=l=>Math.max(0,LEVELS.indexOf(l));
 
 /* ============================== STATE ============================== */
@@ -1082,7 +1087,7 @@ VIEWS.expresiones=el=>{let cat=XDECKS[0].id;
 /* ---------- Gramática ---------- */
 VIEWS.gramatica=el=>{
   const byLv=LEVELS.map(l=>[l,GRAMMAR.filter(g=>g.lv===l)]).filter(x=>x[1].length);
-  el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Explicado en español</span><h1>Gramática</h1><p>Lecciones cortas del A1 al C1 con ejemplos para escuchar y ejercicios con explicación. Con la IA puedes generar ejercicios nuevos sin fin.</p></div></div>
+  el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Explicado en español</span><h1>Gramática</h1><p>Lecciones cortas del A1 al C2 con ejemplos para escuchar y ejercicios con explicación. Con la IA puedes generar ejercicios nuevos sin fin.</p></div></div>
   <div class="card col ai-only"><h3>Pregúntale al profe</h3><p class="small muted">Cualquier duda: "¿cuándo uso since o for?", "¿cómo se dice <i>me da igual</i>?", "¿está bien esta frase?"</p>
    <div class="composer"><textarea id="askq" placeholder="Escribe tu duda en español o en inglés"></textarea><button class="btn pri" id="askb">Preguntar</button></div><div id="aska" class="answer"></div></div>
   <div id="lesson"></div>
@@ -1598,7 +1603,7 @@ VIEWS.comprension=el=>examView(el,{cat:'comprension',eyebrow:'Lectura · Parte 7
 VIEWS.nivel=el=>{
   el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Marco europeo A1–C1</span><h1>Tu nivel</h1><p>Tu nivel ajusta los dictados, la conversación, los textos y las correcciones. Mídelo con la prueba rápida o con el test completo, y repítelo cuando quieras.</p></div><span class="pill lv">Nivel actual: ${S.level}</span></div>
   <div class="card" id="pbox"><div class="col"><div class="col" style="gap:4px"><h2>Prueba rápida</h2><span class="small muted">18 preguntas de dificultad creciente · unos 5 minutos</span></div><p>Responde sin diccionario. Si no sabes una, elige la que te suene mejor.</p><div><button class="btn pri" id="pgo">Empezar</button></div></div></div>
-  <div class="card col"><h3>¿Qué significa cada nivel?</h3><div class="list">${[['A1','Te presentas y manejas frases muy básicas.'],['A2','Te defiendes en situaciones cotidianas: compras, direcciones, rutinas.'],['B1','Viajas sin problemas, cuentas experiencias y das opiniones simples.'],['B2','Conversas con nativos con fluidez y argumentas sobre temas variados.'],['C1','Te expresas con soltura y matices, también en contextos profesionales.']].map(([l,t])=>`<div class="item"><span class="pill lv">${l}</span><div class="body">${t}</div></div>`).join('')}</div></div>`;
+  <div class="card col"><h3>¿Qué significa cada nivel?</h3><div class="list">${[['A1','Te presentas y manejas frases muy básicas.'],['A2','Te defiendes en situaciones cotidianas: compras, direcciones, rutinas.'],['B1','Viajas sin problemas, cuentas experiencias y das opiniones simples.'],['B2','Conversas con nativos con fluidez y argumentas sobre temas variados.'],['C1','Te expresas con soltura y matices, también en contextos profesionales.'],['C2','Lo entiendes prácticamente todo y te expresas con la precisión de un nativo culto.']].map(([l,t])=>`<div class="item"><span class="pill lv">${l}</span><div class="body">${t}</div></div>`).join('')}</div></div>`;
   $('#pgo').onclick=()=>{const res={};LEVELS.forEach(l=>res[l]=[0,0]);const qs=PLACE.map(p=>({...p}));let i=0;
     const box=$('#pbox');
     const draw=()=>{if(i>=qs.length){let lv='A1';for(const l of LEVELS){const [r,n]=res[l];if(n&&r/n>=.6)lv=l;else break}
@@ -1969,9 +1974,9 @@ VIEWS.reto=el=>{S.challenge=S.challenge||{};const k=today(),done=S.challenge[k];
       box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{const ok=+b.dataset.k===q.a;if(ok)right++;g.push(ok?'🟩':'🟥');box.querySelectorAll('.opt').forEach(x=>{x.disabled=true;if(+x.dataset.k===q.a)x.classList.add('ok')});if(!ok)b.classList.add('no');
         if(q.pic)speak(q.opts[q.a]);setTimeout(()=>{i++;draw()},ok?550:1300)})};draw()}};
 
-/* --- Test completo con nota 0–599 --- */
-const W={A1:1,A2:2,B1:3,B2:4,C1:5};
-const cefrOf=s=>s<100?'Pre-A1':s<200?'A1':s<300?'A2':s<400?'B1':s<500?'B2':'C1';
+/* --- Test completo con nota 0–700 --- */
+const W={A1:1,A2:2,B1:3,B2:4,C1:5,C2:6};
+const cefrOf=s=>s<100?'Pre-A1':s<200?'A1':s<300?'A2':s<400?'B1':s<500?'B2':s<600?'C1':'C2';
 function buildScoreTest(){const items=[];
   LEVELS.forEach(l=>{const gp=[...GRAMMAR.filter(g=>g.lv===l).flatMap(g=>g.quiz),...PLACE.filter(p=>p.lv===l)];shuffle(gp).slice(0,2).forEach(q=>items.push({sec:'g',lv:l,...q}))});
   const vd=VDECKS.filter(d=>W[d.lv]);LEVELS.forEach(l=>{const pool=vd.filter(d=>d.lv===l).flatMap(d=>d.cards);if(!pool.length)return;shuffle(pool).slice(0,2).forEach(c=>items.push({sec:'v',lv:l,...mk(`¿Qué significa "${c.en}"?`,c.es,shuffle(pool.filter(x=>x!==c)).slice(0,3).map(x=>x.es))}))});
@@ -1982,14 +1987,14 @@ function buildScoreTest(){const items=[];
   return items}
 const _niv=VIEWS.nivel;
 VIEWS.nivel=el=>{_niv(el);const last=(S.scores||[])[0];
-  el.querySelector('#pbox').insertAdjacentHTML('afterend',`<div class="card col"><div class="row" style="justify-content:space-between"><div class="col" style="gap:4px"><h2>Test completo con nota</h2><span class="small muted">Unas 30 preguntas en cuatro partes: gramática, vocabulario, lectura y comprensión auditiva. Te da una nota de 0 a 599 y tu nivel del marco europeo, y puedes repetirlo para ver cómo mejoras.</span></div>${last?`<div class="stat" style="text-align:right"><b>${last.s}</b><span>Último: ${last.c} · ${last.d.split('-').reverse().join('/')}</span></div>`:''}</div>
+  el.querySelector('#pbox').insertAdjacentHTML('afterend',`<div class="card col"><div class="row" style="justify-content:space-between"><div class="col" style="gap:4px"><h2>Test completo con nota</h2><span class="small muted">Unas 30 preguntas en cuatro partes: gramática, vocabulario, lectura y comprensión auditiva. Te da una nota de 0 a 700 y tu nivel del marco europeo, y puedes repetirlo para ver cómo mejoras.</span></div>${last?`<div class="stat" style="text-align:right"><b>${last.s}</b><span>Último: ${last.c} · ${last.d.split('-').reverse().join('/')}</span></div>`:''}</div>
    <div><button class="btn pri" id="stgo">Hacer el test con nota</button></div><div id="stbox"></div></div>`);
   $('#stgo').onclick=e=>{e.target.hidden=true;const items=buildScoreTest(),box=$('#stbox');let i=0;const res=[];const NAMES={g:'Gramática',v:'Vocabulario',r:'Lectura',l:'Escucha'};
     const draw=()=>{stopSpeak();if(i>=items.length){let got=0,tot=0;const sec={};items.forEach((it,k)=>{tot+=W[it.lv]||3;if(res[k])got+=W[it.lv]||3;const s=sec[it.sec]||(sec[it.sec]=[0,0]);s[1]++;if(res[k])s[0]++});
-        const s=Math.round(599*got/tot),c=cefrOf(s);S.scores=[{s,c,d:today(),sec},...(S.scores||[])].slice(0,20);addXP(20,'quiz');
-        box.innerHTML=`<div class="col pop"><span class="eyebrow">Tu resultado</span><div class="row"><span class="score">${s}</span><span class="small muted">/ 599</span><span class="pill lv" style="font-size:1rem">${c}</span></div>
+        const s=Math.round(700*got/tot),c=cefrOf(s);S.scores=[{s,c,d:today(),sec},...(S.scores||[])].slice(0,20);addXP(20,'quiz');
+        box.innerHTML=`<div class="col pop"><span class="eyebrow">Tu resultado</span><div class="row"><span class="score">${s}</span><span class="small muted">/ 700</span><span class="pill lv" style="font-size:1rem">${c}</span></div>
          <div class="grid">${Object.entries(sec).map(([k,[a,n]])=>`<div class="card col" style="gap:6px;padding:14px"><span class="small muted">${NAMES[k]}</span><b>${Math.round(100*a/n)}%</b><div class="bar"><i style="width:${Math.round(100*a/n)}%"></i></div></div>`).join('')}</div>
-         <p class="small muted">Escala: A1 100–199 · A2 200–299 · B1 300–399 · B2 400–499 · C1 500–599. Es una estimación orientativa, no un certificado oficial.</p>
+         <p class="small muted">Escala: A1 100–199 · A2 200–299 · B1 300–399 · B2 400–499 · C1 500–599 · C2 600–700. Es una estimación orientativa, no un certificado oficial.</p>
          ${(S.scores||[]).length>1?`<p class="small">Historial: ${S.scores.slice(0,6).map(x=>`<span class="pill">${x.s} · ${x.c}</span>`).join(' ')}</p>`:''}
          <div class="row">${LEVELS.includes(c)&&c!==S.level?`<button class="btn pri" id="stset">Usar ${c} como mi nivel</button>`:''}<a class="btn" href="#hoy">Volver al inicio</a></div></div>`;
         box.querySelector('#stset')?.addEventListener('click',()=>{S.level=c;S.placed=true;save();route()});return}
@@ -2259,6 +2264,34 @@ function readAloud(box,texts,cat){if(!texts.length)throw{};let i=0;
     box.querySelector('#rev').onclick=()=>{const said=box.querySelector('.rz .said').value.trim();if(!said)return;const r=compare(t,said);prMark(cat,r.score>=80);if(r.score>=60)addXP(5,'speak');
       box.querySelector('#rres').innerHTML=`<div class="col pop"><div class="row"><span class="score">${r.score}%</span><span class="muted">de palabras reconocidas con claridad</span></div>${r.html}</div>`}};draw()}
 
+/* ===== Bloque 6c: Cambridge C2 Proficiency ===== */
+if(!EXAMS.some(e=>e.id==='c2-proficiency'))EXAMS.splice(EXAMS.findIndex(e=>e.id==='c1-advanced')+1,0,
+{id:'c2-proficiency',name:'Cambridge C2 Proficiency',org:'Cambridge English',lv:'C2',
+ intro:'El certificado más alto de Cambridge: demuestra un dominio del inglés cercano al de un nativo culto. Los textos son literarios, periodísticos y académicos, y se valora la precisión y el matiz.',
+ scale:'Escala Cambridge English de 180 a 230. C2 aprobado con 200–219; con 220 o más, grado A; con 180–199, certificado de C1.',
+ links:[['Exámenes de muestra oficiales gratis','https://www.cambridgeenglish.org/exams-and-tests/proficiency/preparation/']],
+ wcrit:CAMB_W,scrit:CAMB_S,
+ papers:[{name:'Reading and Use of English',time:'1 h 30 min',parts:[
+  {n:1,name:'Multiple-choice cloze',kind:'mcCloze',items:8,es:'Texto con 8 huecos y cuatro opciones casi sinónimas: collocations, modismos y matices finos.',tip:'Las cuatro opciones suelen ser correctas en otro contexto: busca la combinación fija (a foregone conclusion, wreak havoc).',f:'a C2 text of about 170-200 words (literary or journalistic) with 8 gaps and four near-synonym options each, testing collocations, idioms, phrasal verbs and fine shades of meaning'},
+  {n:2,name:'Open cloze',kind:'typed',items:8,es:'8 huecos de una palabra, sin opciones.',tip:'Muchas respuestas forman parte de expresiones: "no sooner", "be that as it may", "for all", "lest".',f:'a C2 text of about 170-200 words with 8 gaps of ONE word each (grammar words, fixed phrases, inversion, discourse markers); stem empty'},
+  {n:3,name:'Word formation',kind:'typed',items:8,es:'8 huecos con palabra base que hay que transformar, a menudo con dos o tres cambios.',tip:'Piensa en prefijos (mis-, under-, over-, counter-) y en compuestos poco frecuentes.',f:'a C2 text of about 170-200 words with 8 gaps, each with a STEM word in capitals; most need two or more changes (prefix + suffix, compounds, internal changes)'},
+  {n:4,name:'Key word transformation',kind:'kwt',items:6,es:'Reescribe la frase con la palabra clave, usando de 3 a 8 palabras.',tip:'Casi siempre hay una expresión idiomática escondida: "take exception to", "come as no surprise".',f:'6 items; the second sentence must mean the same as the first, using the key word unchanged and 3 to 8 words in total; test idioms, fixed phrases, inversion and complex grammar'},
+  {n:5,name:'Multiple choice',kind:'readMC',items:6,es:'Texto largo (a menudo literario) con 6 preguntas sobre actitud, tono, implicación y referencia.',tip:'Lee la pregunta antes que el texto y justifica cada respuesta con una frase concreta.',f:'ONE set: a long text (about 650-750 words, e.g. a novel extract or essay) with 6 four-option questions on attitude, tone, implication, reference and figurative language'},
+  {n:6,name:'Gapped text',kind:'gapped',items:7,es:'Texto al que le faltan 7 párrafos; sobra uno.',tip:'Sigue el hilo de las referencias: pronombres, tiempos verbales y la idea que se retoma.',f:'a text of about 800 words from which 7 PARAGRAPHS have been removed, plus one extra paragraph'},
+  {n:7,name:'Multiple matching',kind:'matching',items:10,es:'Un texto o varios en secciones y 10 preguntas para localizar ideas expresadas con otras palabras.',tip:'Las preguntas parafrasean: no busques las mismas palabras, busca la misma idea.',f:'one text in 4-6 sections (A-F, about 120 words each) and 10 questions "In which section does the writer..." with heavy paraphrase'}]},
+ {name:'Writing',time:'1 h 30 min',parts:[
+  {n:1,name:'Essay (resumen y evaluación)',kind:'writing',items:1,es:'Redacción obligatoria de 240–280 palabras: resumes y evalúas las ideas clave de dos textos breves y das tu opinión.',tip:'Parafrasea, no copies frases de los textos, y deja clara tu postura en la conclusión.',f:'a compulsory essay: provide TWO short texts (about 100 words each, put both in info) giving different views on one topic; candidates summarise and evaluate the key points of both and give their own view; 240-280 words'},
+  {n:2,name:'Article, letter, report or review',kind:'writing',items:1,es:'Una tarea a elegir: artículo, carta, informe o reseña. 280–320 palabras.',tip:'Adapta el registro: el artículo puede ser ingenioso; el informe, impersonal y con títulos.',f:'ONE task chosen at random from: article, formal letter, report, review; 280-320 words; sophisticated, realistic context'}]},
+ {name:'Listening',time:'40 min',parts:[
+  {n:1,name:'Multiple choice',kind:'listenMC',items:6,es:'Tres fragmentos cortos con dos preguntas cada uno.',tip:'Atención a las opiniones implícitas y al tono (ironía, duda, entusiasmo).',f:'3 short extracts (monologue or dialogue between A and B, about 150 words each) with 2 three-option questions each on attitude, purpose and opinion'},
+  {n:2,name:'Sentence completion',kind:'listenGap',items:9,es:'Un monólogo de unos 3-4 minutos y 9 frases para completar.',tip:'Puede haber distractores: el hablante menciona varias cifras o nombres y solo uno es correcto.',f:'one monologue (about 500 words) by N with distractors, and 9 sentences to complete with words heard exactly'},
+  {n:3,name:'Multiple choice',kind:'listenMC',items:5,es:'Una entrevista o debate con 5 preguntas de cuatro opciones.',tip:'Diferencia lo que dicen los entrevistados de lo que opina el entrevistador.',f:'ONE set: an interview or discussion between A and B (about 650 words) with 5 four-option questions on opinion and attitude'},
+  {n:4,name:'Multiple matching',kind:'listenMatch',items:10,es:'Cinco monólogos sobre un tema; dos tareas a la vez (aquí practicamos una).',tip:'Anota palabras clave de cada opción antes de escuchar.',f:'5 short monologues on a common theme and 8 options (3 extra) about the speakers\' attitudes or experiences'}]},
+ {name:'Speaking',time:'16 min (en pareja)',parts:[
+  {n:1,name:'Interview',kind:'speaking',items:1,es:'Preguntas sobre ti y tus opiniones.',tip:'Responde con precisión y naturalidad: aquí se nota el registro.',f:'the examiner asks 4 questions about the candidate, opinions and plans',sec:25},
+  {n:2,name:'Collaborative task',kind:'speaking',items:1,photos:2,es:'Conversación de 4 minutos a partir de imágenes: primero comentas, luego decides.',tip:'Especula y negocia: "I\'d be inclined to...", "Wouldn\'t you say that...?".',f:'images are shown (describe them in info using the scene descriptions provided); first a 1-minute question about them, then a 3-minute decision task',sec:120},
+  {n:3,name:'Long turn',kind:'speaking',items:1,es:'Hablas 2 minutos sobre una pregunta con ideas de apoyo y después se debate.',tip:'Estructura: introducción, dos o tres ideas con ejemplos y conclusión.',f:'a question card with a central question and 3 prompt ideas (put them in info) for a 2-minute long turn, then 3 follow-up discussion questions',prep:10,sec:120}]}]});
+
 EXAMS.forEach(ex=>{ex.papers.forEach(pp=>pp.parts.forEach(p=>p.paperName=pp.name));
   VIEWS[ex.id]=el=>{const pct=p=>{const c=S.pr?.[exKey(ex,p)];return c?.n?`<span class="pill ${c.ok/c.n>=.7?'ok':''}">${Math.round(100*c.ok/c.n)}% · ${c.n}</span>`:''};
     el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">${esc(ex.org)} · ${ex.lv}</span><h1>${esc(ex.name)}</h1><p>${esc(ex.intro)}</p></div></div>
@@ -2385,7 +2418,7 @@ const SECTIONS=[
   items:[['b2-first','Cambridge B2 First'],['c1-advanced','Cambridge C1 Advanced'],['trinity-ise2','Trinity ISE II'],['toeic','TOEIC'],['ielts','IELTS']]},
  {id:'progreso',l:'Progreso',hub:1,ic:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   desc:'Cuánto practicas, qué has conseguido y en qué nivel estás.',
-  items:[['actividad','Tu año','Días y minutos de práctica'],['logros','Logros y liga','Insignias, racha y liga semanal'],['nivel','Nivel y test con nota','Prueba de nivel y nota de 0 a 599']]}];
+  items:[['actividad','Tu año','Días y minutos de práctica'],['logros','Logros y liga','Insignias, racha y liga semanal'],['nivel','Nivel y test con nota','Prueba de nivel y nota de 0 a 700']]}];
 const PARENT={reto:'hoy',fotos:'toeic','pregunta-respuesta':'toeic','conversaciones-cortas':'toeic',charlas:'toeic','completar-frases':'toeic','completar-textos':'toeic',comprension:'toeic'};
 const svgI=p=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 function secOf(v){v=PARENT[v]||v;for(const s of SECTIONS){if(s.id===v)return s;if(s.items.some(i=>i[0]===v))return s}return null}
@@ -2543,7 +2576,7 @@ function onboarding(){if(S.onboarded||$('#onb'))return;let step=0;const ans={why
   const o=document.createElement('div');o.id='onb';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Bienvenida');document.body.appendChild(o);
   const WHY=[['viajar','Viajar','Desenvolverme fuera de España'],['trabajo','Trabajo','Reuniones, correos, entrevistas'],['examen','Un examen oficial','Cambridge, Trinity, TOEIC, IELTS'],['conversar','Hablar con gente','Soltarme y entender a nativos'],['ocio','Series, noticias y charlas','Entender contenido real']];
   const GOALS=[[30,'5 min al día','Relajada'],[60,'10 min al día','Normal'],[100,'20 min al día','Seria'],[150,'30 min o más','Intensa']];
-  const LV=[['A1','Empiezo de cero'],['A2','Entiendo frases sencillas'],['B1','Me defiendo en lo básico'],['B2','Hablo con cierta soltura'],['C1','Domino el idioma']];
+  const LV=[['A1','Empiezo de cero'],['A2','Entiendo frases sencillas'],['B1','Me defiendo en lo básico'],['B2','Hablo con cierta soltura'],['C1','Me expreso con soltura'],['C2','Casi como un nativo']];
   const finish=(to)=>{S.why=ans.why;S.settings.goal=ans.goal;S.onboarded=true;save();o.classList.add('out');setTimeout(()=>o.remove(),250);location.hash='#'+to;if(to==='hoy')route();toast('Todo listo. ¡A por ello!')};
   const draw=()=>{const pg=`<div class="obar"><button class="abback" id="oback" type="button" aria-label="Atrás"${step?'':' style="visibility:hidden"'}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="oprog"><i style="width:${step*33.4}%"></i></div></div>`;
     const opt=(v,t,s,on)=>`<button class="oopt${on?' on':''}" data-v="${v}" type="button"><b>${t}</b><small>${s}</small></button>`;
@@ -2783,6 +2816,746 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 </style>`);
 
 route();
+/* ===== Bloque 6a: vocabulario B2–C2 ===== */
+const DECK6_V=`
+# Opinión y argumentos|B2
+argue|sostener, argumentar|Some experts argue that homework does more harm than good.
+claim|afirmar; afirmación|The company claims its product is eco-friendly.
+point of view|punto de vista|From my point of view, the plan is too risky.
+on the other hand|por otro lado|It's cheap. On the other hand, it's not very reliable.
+whereas|mientras que|I prefer the city, whereas my sister loves the countryside.
+nevertheless|no obstante|The test was hard. Nevertheless, most students passed.
+evidence|pruebas, evidencia|There is little evidence that the diet works.
+issue|cuestión, problema|Housing is a key issue for young people.
+approach|enfoque|We need a completely different approach.
+benefit|beneficio; beneficiarse|Everyone benefits from a good night's sleep.
+consequence|consecuencia|Nobody thought about the consequences.
+to some extent|hasta cierto punto|I agree with you to some extent.
+in favour of|a favor de|Most people are in favour of the new law.
+be against|estar en contra de|I'm against banning cars completely.
+convince|convencer|She convinced me to apply for the job.
+assume|suponer, dar por hecho|I assumed you already knew.
+likely|probable|It's likely to rain this afternoon.
+significant|importante, considerable|There has been a significant increase in prices.
+tend to|soler, tender a|People tend to spend more when they pay by card.
+raise awareness|concienciar|The campaign aims to raise awareness of mental health.
+# Collocations esenciales|B2
+make a decision|tomar una decisión|We need to make a decision by Friday.
+do research|investigar|She's doing research on climate change.
+pay attention|prestar atención|Pay attention to the details.
+take part in|participar en|Over a thousand runners took part in the race.
+make progress|avanzar, progresar|You're making great progress with your English.
+have an impact on|tener un impacto en|Social media has a huge impact on teenagers.
+reach an agreement|llegar a un acuerdo|The two sides finally reached an agreement.
+take advantage of|aprovechar|Take advantage of the sales.
+meet a deadline|cumplir un plazo|We worked all night to meet the deadline.
+make an effort|esforzarse|He made an effort to be polite.
+raise a question|plantear una pregunta|The report raises some important questions.
+draw a conclusion|sacar una conclusión|It's too early to draw any conclusions.
+heavy traffic|tráfico denso|We were stuck in heavy traffic for an hour.
+strong coffee|café cargado|I need a strong coffee before the meeting.
+highly recommended|muy recomendable|The restaurant is highly recommended.
+bitterly disappointed|profundamente decepcionado|The fans were bitterly disappointed.
+deeply concerned|muy preocupado|We are deeply concerned about the situation.
+fully aware|plenamente consciente|I'm fully aware of the risks.
+catch someone's attention|captar la atención de alguien|The headline caught my attention.
+keep a promise|cumplir una promesa|He always keeps his promises.
+# Verbos académicos|C1
+acknowledge|reconocer, admitir|The minister acknowledged that mistakes had been made.
+advocate|defender, abogar por|She advocates a four-day working week.
+allocate|asignar (recursos)|More funds will be allocated to education.
+anticipate|prever|We don't anticipate any problems.
+attribute (to)|atribuir (a)|The success was attributed to good leadership.
+compile|recopilar|The data was compiled from several surveys.
+constitute|constituir|Women constitute 60% of the workforce.
+contend|sostener (en un debate)|Critics contend that the policy is unfair.
+deem|considerar, estimar|The building was deemed unsafe.
+derive (from)|derivar, obtener (de)|Many English words derive from Latin.
+diminish|disminuir|The pain will gradually diminish.
+discern|percibir, distinguir|It was hard to discern any pattern.
+endorse|respaldar, apoyar públicamente|The plan was endorsed by the board.
+entail|conllevar, implicar|What does the job entail?
+exacerbate|agravar, empeorar|The drought exacerbated food shortages.
+facilitate|facilitar|Technology can facilitate learning.
+hinder|dificultar, obstaculizar|Bad weather hindered the rescue.
+infer|deducir, inferir|What can we infer from the results?
+mitigate|mitigar, paliar|Trees help mitigate the effects of heat.
+underpin|sustentar, apuntalar|Trust underpins every good relationship.
+# Collocations C1|C1
+pose a threat|suponer una amenaza|Rising sea levels pose a threat to coastal towns.
+bear in mind|tener en cuenta|Bear in mind that prices may change.
+come to terms with|asumir, aceptar|He's still coming to terms with the loss.
+draw attention to|llamar la atención sobre|The report draws attention to child poverty.
+give rise to|dar lugar a|The decision gave rise to protests.
+play a key role|desempeñar un papel clave|Parents play a key role in education.
+run the risk of|correr el riesgo de|You run the risk of losing everything.
+take into account|tener en cuenta|We must take all the costs into account.
+shed light on|arrojar luz sobre|The study sheds light on how memory works.
+strike a balance|encontrar un equilibrio|It's hard to strike a balance between work and family.
+a vicious circle|un círculo vicioso|Poverty and poor health form a vicious circle.
+a sharp decline|un descenso brusco|There has been a sharp decline in sales.
+a growing body of evidence|cada vez más pruebas|A growing body of evidence links sleep and memory.
+widely regarded as|considerado por muchos como|She is widely regarded as the best in her field.
+a far cry from|muy distinto de|The hotel was a far cry from what we'd expected.
+at the expense of|a costa de|He succeeded at the expense of his health.
+in the long run|a la larga|It will save you money in the long run.
+by no means|de ningún modo|It is by no means certain.
+to a large extent|en gran medida|The results depend to a large extent on luck.
+a matter of time|una cuestión de tiempo|It's only a matter of time before they find out.
+# Registro formal|C1
+commence|comenzar (formal de start)|The ceremony will commence at noon.
+endeavour|esforzarse; empeño|We will endeavour to reply within 24 hours.
+enquire|informarse, preguntar|I am writing to enquire about the course.
+obtain|obtener (formal de get)|Further information can be obtained from reception.
+purchase|adquirir; compra (formal de buy)|Tickets may be purchased online.
+assist|ayudar (formal de help)|Our staff will be happy to assist you.
+reside|residir (formal de live)|Applicants must reside in the EU.
+sufficient|suficiente (formal de enough)|There is insufficient evidence.
+prior to|antes de (formal)|Please arrive 30 minutes prior to departure.
+in accordance with|de acuerdo con, conforme a|Refunds are given in accordance with our policy.
+with regard to|con respecto a|With regard to your complaint, we apologise.
+nonetheless|sin embargo, aun así|The plan is risky; nonetheless, it is worth trying.
+thereby|de ese modo|Prices rose, thereby reducing demand.
+henceforth|de ahora en adelante|Henceforth, all visitors must sign in.
+notwithstanding|a pesar de|Notwithstanding the delays, the project was a success.
+I would be grateful if|le agradecería que|I would be grateful if you could send me a copy.
+please do not hesitate to|no dude en|Please do not hesitate to contact me.
+I look forward to hearing from you|quedo a la espera de su respuesta|I look forward to hearing from you soon.
+to whom it may concern|a quien corresponda|To whom it may concern, ...
+it is worth noting that|cabe señalar que|It is worth noting that costs have risen.
+# Formación de palabras|C1
+reliable → reliability|fiable → fiabilidad|The reliability of the data is questionable.
+decide → indecisive|decidir → indeciso|He's too indecisive to be a leader.
+able → inability|capaz → incapacidad|Her inability to say no causes problems.
+predict → unpredictable|predecir → impredecible|The weather here is totally unpredictable.
+courage → discourage|valor → desanimar|Don't let anyone discourage you.
+deep → depth|profundo → profundidad|The depth of the lake surprised us.
+broad → broaden|amplio → ampliar|Travel broadens the mind.
+child → childhood|niño → infancia|I had a happy childhood.
+relevant → irrelevant|pertinente → irrelevante|That detail is completely irrelevant.
+legal → illegal|legal → ilegal|It's illegal to park here.
+responsible → irresponsible|responsable → irresponsable|It was irresponsible to drive so fast.
+mature → immaturity|maduro → inmadurez|His immaturity annoyed everyone.
+understand → misunderstanding|entender → malentendido|It was just a misunderstanding.
+compete → competitive|competir → competitivo|The market is highly competitive.
+long → lengthy|largo → extenso, prolongado|After a lengthy discussion, we agreed.
+sign → significance|señal → importancia|Nobody realised the significance of the discovery.
+apply → applicable|aplicar → aplicable|The rule is not applicable in this case.
+point → pointless|punto → inútil, sin sentido|It's pointless arguing with him.
+friend → unfriendly|amigo → antipático|The staff were rather unfriendly.
+strength → strengthen|fuerza → fortalecer|Exercise strengthens your bones.
+# Vocabulario de precisión|C2
+ambivalent|ambivalente, con sentimientos encontrados|I feel ambivalent about moving abroad.
+candid|franco, sincero|She gave a candid account of her failures.
+complacent|complaciente, demasiado confiado|We can't afford to become complacent.
+conspicuous|llamativo, visible|He felt conspicuous in his bright suit.
+detrimental|perjudicial|Stress is detrimental to your health.
+elusive|esquivo, difícil de alcanzar|Success proved elusive.
+exemplary|ejemplar|Her behaviour was exemplary.
+inadvertently|sin querer|I inadvertently deleted the file.
+incongruous|incongruente, fuera de lugar|The modern sculpture looked incongruous in the old church.
+meticulous|meticuloso|He keeps meticulous records.
+negligible|insignificante|The difference in price is negligible.
+pervasive|omnipresente, generalizado|A pervasive sense of fear.
+pragmatic|pragmático|We need a pragmatic solution.
+precarious|precario|He earns a precarious living as a musician.
+scrutinise|examinar a fondo|The contract was scrutinised by lawyers.
+spurious|falso, engañoso|The argument is based on spurious data.
+tenuous|tenue, poco sólido|The link between the two is tenuous at best.
+unprecedented|sin precedentes|The pandemic caused unprecedented disruption.
+vindicate|reivindicar, dar la razón|The results vindicated her decision.
+wary|receloso, cauteloso|Be wary of offers that seem too good to be true.
+# Collocations C2|C2
+a foregone conclusion|algo cantado, resultado previsible|The election result was a foregone conclusion.
+a glaring error|un error garrafal|The report contains a glaring error.
+an uphill struggle|una lucha cuesta arriba|Getting funding was an uphill struggle.
+a moot point|un tema discutible|Whether it was worth it is a moot point.
+blatant disregard|desprecio flagrante|They showed blatant disregard for the rules.
+come under fire|recibir críticas|The minister has come under fire for the remarks.
+cast doubt on|poner en duda|New evidence casts doubt on his story.
+fall on deaf ears|caer en saco roto|Their warnings fell on deaf ears.
+go to great lengths|hacer todo lo posible|They went to great lengths to keep it secret.
+hold sway|tener influencia, dominar|Old traditions still hold sway in the village.
+lay the groundwork|sentar las bases|The meeting laid the groundwork for a deal.
+pay lip service to|apoyar solo de boquilla|Many firms pay lip service to equality.
+stand to reason|ser lógico|It stands to reason that prices will rise.
+take issue with|discrepar de, cuestionar|I take issue with that claim.
+to all intents and purposes|a efectos prácticos|To all intents and purposes, the deal is done.
+utterly devastated|completamente destrozado|She was utterly devastated by the news.
+vested interest|interés personal|He has a vested interest in the outcome.
+wreak havoc|causar estragos|The storm wreaked havoc on the coast.
+with hindsight|en retrospectiva|With hindsight, we should have waited.
+a sweeping generalisation|una generalización excesiva|That's a sweeping generalisation.
+# Palabras con matiz|C2
+gaze / glance / glimpse|mirar fijamente / echar un vistazo / ver de refilón|I caught a glimpse of her in the crowd.
+stroll / stride / stagger|pasear / andar a zancadas / tambalearse|He staggered out of the bar.
+mutter / murmur / mumble|refunfuñar / murmurar / farfullar|Stop mumbling, I can't hear you.
+frugal / stingy|austero (positivo) / tacaño (negativo)|My grandparents lived a frugal life.
+assertive / pushy|seguro de sí (positivo) / avasallador (negativo)|Be assertive without being pushy.
+slim / skinny / scrawny|delgado / flaco / esquelético|The dog looked scrawny and hungry.
+childlike / childish|inocente como un niño / infantil, inmaduro|Stop being so childish!
+economic / economical|económico (de la economía) / económico (que ahorra)|This car is very economical.
+historic / historical|histórico (importante) / histórico (del pasado)|It was a historic victory.
+sensible / sensitive|sensato / sensible|Be sensible: take an umbrella.
+imply / infer|insinuar / deducir|Are you implying that I lied?
+affect / effect|afectar / efecto (o provocar)|The changes will affect everyone.
+continual / continuous|repetido / ininterrumpido|I'm tired of these continual interruptions.
+disinterested / uninterested|imparcial / sin interés|We need a disinterested judge.
+eminent / imminent|eminente / inminente|A storm is imminent.
+principal / principle|principal / principio|It's a matter of principle.
+compliment / complement|cumplido / complemento|The wine complements the fish perfectly.
+fewer / less|menos (contables) / menos (incontables)|Fewer people, less noise.
+alternate / alternative|alterno / alternativa|We meet on alternate Mondays.
+rise / raise|subir (solo) / subir algo|They raised the price; the price rose.
+`;
+const DECK6_X=`
+# Phrasal verbs avanzados|C1
+account for|explicar; representar|Tourism accounts for 10% of GDP.
+brush up on|repasar, refrescar|I need to brush up on my French.
+bring about|provocar, ocasionar|The internet brought about huge changes.
+come across|encontrarse con; dar la impresión|She comes across as very confident.
+fall through|fracasar, venirse abajo|Our plans fell through at the last minute.
+iron out|resolver (problemas)|We need to iron out a few details.
+live up to|estar a la altura de|The film didn't live up to my expectations.
+put forward|proponer|She put forward an interesting idea.
+rule out|descartar|The police have ruled out murder.
+sum up|resumir|To sum up, the project was a success.
+phase out|eliminar gradualmente|Plastic bags are being phased out.
+scale back|reducir|The company scaled back its plans.
+stem from|derivarse de|His anger stems from fear.
+step down|dimitir, renunciar|The CEO stepped down last month.
+weigh up|sopesar|Weigh up the pros and cons.
+cut back on|reducir el consumo de|I'm trying to cut back on sugar.
+get across|transmitir, hacer entender|He struggled to get his message across.
+look into|investigar|We'll look into the problem.
+think over|pensarse bien|Think it over and let me know.
+back up|respaldar; hacer copia|Can you back up your claim with data?
+# Expresiones idiomáticas C1|C1
+the tip of the iceberg|la punta del iceberg|These complaints are just the tip of the iceberg.
+a blessing in disguise|no hay mal que por bien no venga|Losing that job was a blessing in disguise.
+cut corners|hacer las cosas a medias para ahorrar|Don't cut corners on safety.
+get the ball rolling|poner las cosas en marcha|Let's get the ball rolling with a quick survey.
+in the same boat|en la misma situación|Don't worry, we're all in the same boat.
+jump on the bandwagon|subirse al carro|Every brand is jumping on the AI bandwagon.
+learn the ropes|aprender cómo funciona algo|It took me a month to learn the ropes.
+miss the boat|perder el tren|If you don't apply now, you'll miss the boat.
+off the top of my head|así de memoria|Off the top of my head, I'd say about fifty.
+on the fence|indeciso|I'm still on the fence about it.
+pull your weight|hacer tu parte|Everyone has to pull their weight.
+rule of thumb|regla general|As a rule of thumb, save 10% of your salary.
+the last straw|la gota que colmó el vaso|His rudeness was the last straw.
+by the skin of your teeth|por los pelos|He passed by the skin of his teeth.
+back to square one|volver a empezar de cero|The deal collapsed and we're back to square one.
+see eye to eye|estar de acuerdo|We don't always see eye to eye.
+a steep learning curve|una curva de aprendizaje pronunciada|The new job involved a steep learning curve.
+think outside the box|pensar de forma creativa|We need to think outside the box.
+hit the nail on the head|dar en el clavo|You've hit the nail on the head.
+burn the midnight oil|quemarse las pestañas|She's burning the midnight oil before her exams.
+# Modismos y expresiones C2|C2
+a double-edged sword|un arma de doble filo|Fame is a double-edged sword.
+beat about the bush|andarse con rodeos|Stop beating about the bush and tell me.
+bite the bullet|hacer de tripas corazón|I bit the bullet and called the bank.
+a red herring|una pista falsa, una distracción|The missing letter was a red herring.
+in the offing|en perspectiva, a la vista|A promotion may be in the offing.
+let sleeping dogs lie|mejor no remover el asunto|I'd let sleeping dogs lie if I were you.
+a sea change|un cambio radical|There's been a sea change in public opinion.
+stick your neck out|arriesgarse, mojarse|She stuck her neck out to defend me.
+the elephant in the room|el tema que todos evitan|Money was the elephant in the room.
+throw caution to the wind|olvidarse de la prudencia|We threw caution to the wind and booked it.
+touch and go|incierto, en el aire|It was touch and go whether we'd make it.
+to add insult to injury|para colmo|To add insult to injury, it started to rain.
+up in arms|en pie de guerra|Residents are up in arms about the new road.
+a Pyrrhic victory|una victoria pírrica|Winning the case was a Pyrrhic victory.
+have a chip on your shoulder|estar resentido|He's got a chip on his shoulder about his education.
+on a knife-edge|en vilo, en la cuerda floja|The negotiations are on a knife-edge.
+put paid to|acabar con, frustrar|The injury put paid to his career.
+splitting hairs|buscarle tres pies al gato|Now you're just splitting hairs.
+the jury is still out|aún no está claro|The jury is still out on whether it works.
+take something with a pinch of salt|no creérselo del todo|Take his advice with a pinch of salt.
+`;
+(function(){const add=(src,prefix,kind,arr)=>{parseDecks(src,prefix,kind).forEach(d=>{if(DECKS.some(x=>x.id===d.id))return;arr.push(d);DECKS.push(d);d.cards=d.cards.filter(c=>!CARDS[c.id]);d.cards.forEach(c=>CARDS[c.id]=c)})};
+  add(DECK6_V,'v:','Vocabulario',VDECKS);add(DECK6_X,'x:','Expresiones',XDECKS)})();
+
+/* ===== Bloque 6b: gramática B2–C2 ===== */
+const GRAMMAR6=[
+{id:'gerinf',lv:'B2',title:'Gerundio o infinitivo',sub:'remember doing / remember to do',body:`
+<p>Algunos verbos van con <b>-ing</b> (enjoy, avoid, mind, suggest, admit, deny, risk, consider) y otros con <b>to + infinitivo</b> (decide, refuse, manage, afford, seem, offer, promise).</p>
+<p>Ojo con los que <b>cambian de significado</b>:</p>
+<div class="tw"><table><tr><th>Verbo</th><th>+ -ing</th><th>+ to</th></tr>
+<tr><td>remember / forget</td><td>recordar algo que ya pasó</td><td>acordarse de hacer algo</td></tr>
+<tr><td>stop</td><td>dejar de hacer</td><td>pararse para hacer</td></tr>
+<tr><td>try</td><td>probar a hacer (experimento)</td><td>intentar (esfuerzo)</td></tr>
+<tr><td>regret</td><td>arrepentirse de</td><td>lamentar (comunicar algo malo)</td></tr>
+<tr><td>go on</td><td>seguir haciendo lo mismo</td><td>pasar a hacer otra cosa</td></tr></table></div>
+<p>Error típico de hispanohablantes: <s>I suggest you to go</s> → <b>I suggest going / I suggest (that) you go</b>.</p>`,
+ex:["I'll never forget meeting you.","Remember to lock the door.","He stopped smoking last year.","We stopped to have lunch."],
+q:`I really enjoy ___ in the mountains.|to walk;walking;walk;to walking|1|Enjoy siempre va con -ing.
+She refused ___ the contract.|signing;to sign;sign;to signing|1|Refuse + to infinitivo.
+Did you remember ___ the tickets? They're not in my bag.|buying;to buy;buy;bought|1|Acordarse de hacer algo (todavía no hecho): remember to.
+I don't remember ___ this film before, but apparently I have.|to see;seeing;see;to seeing|1|Recordar algo pasado: remember -ing.
+If the printer doesn't work, try ___ it off and on again.|to turn;turning;turn;turned|1|Try -ing = probar algo como experimento.
+We regret ___ you that the flight has been cancelled.|informing;to inform;inform;to informing|1|Regret to = lamentar comunicar algo.
+After the introduction, the speaker went on ___ the main problem.|explaining;to explain;explain;explained|1|Go on to = pasar a hacer otra cosa.
+My doctor suggested ___ less coffee.|me to drink;drinking;to drink;drink|1|Suggest + -ing (nunca suggest someone to).`},
+{id:'deduc',lv:'B2',title:'Deducción en presente y pasado',sub:'must, might, can\'t (have done)',body:`
+<p>Para expresar lo seguro que estás de algo:</p>
+<div class="tw"><table><tr><th></th><th>Presente</th><th>Pasado</th></tr>
+<tr><td>Casi seguro que sí</td><td>must be</td><td>must have been</td></tr>
+<tr><td>Posible</td><td>might / may / could be</td><td>might / may / could have been</td></tr>
+<tr><td>Casi seguro que no</td><td>can't / couldn't be</td><td>can't / couldn't have been</td></tr></table></div>
+<p><b>Should have done</b> = crítica o arrepentimiento (deberías haber...). <b>Needn't have done</b> = lo hiciste pero no hacía falta.</p>
+<p>Ojo: lo contrario de <i>must</i> en deducción es <b>can't</b>, no <s>mustn't</s>.</p>`,
+ex:["She must have forgotten about the meeting.","He can't have seen us, or he'd have said hello.","You should have told me earlier.","You needn't have bought flowers!"],
+q:`The lights are off. They ___ out.|must be;must have gone;can't have gone;should go|1|Deducción sobre el pasado: must have + participio.
+That ___ Tom; he's in Paris this week.|mustn't be;can't be;must be;couldn't have|1|Imposible en presente: can't be.
+I'm not sure where Ana is. She ___ at the gym.|must be;might be;can't be;should have been|1|Posibilidad: might be.
+You ___ me! I waited for an hour.|should call;should have called;must have called;can't have called|1|Crítica sobre el pasado: should have.
+We ___ so much food. Half of it is left.|needn't have cooked;mustn't have cooked;can't have cooked;shouldn't cook|0|Lo hicimos pero no hacía falta: needn't have.
+He ___ the email; he replied within minutes.|might have read;must have read;can't have read;needn't have read|1|Seguro que sí: must have.
+She ___ the exam. She never studies.|can't have passed;mustn't have passed;must have passed;should pass|0|Casi imposible: can't have.
+They ___ lost. They don't know the area.|could have got;must get;can't get;should get|0|Posibilidad en pasado: could have.`},
+{id:'usedto',lv:'B2',title:'Used to, be used to, get used to',sub:'costumbres pasadas y acostumbrarse',body:`
+<ul><li><b>used to + infinitivo</b>: algo habitual en el pasado que ya no ocurre. <i>I used to smoke.</i></li>
+<li><b>be used to + -ing</b>: estar acostumbrado. <i>I'm used to getting up early.</i></li>
+<li><b>get used to + -ing</b>: acostumbrarse (proceso). <i>You'll get used to driving on the left.</i></li>
+<li><b>would + infinitivo</b>: acciones repetidas del pasado (no estados). <i>Every summer we would go to the beach.</i></li></ul>
+<p>Con estados (be, have, live, know) solo vale <b>used to</b>: <s>I would have long hair</s> → I used to have long hair.</p>`,
+ex:["I used to live in Madrid.","She isn't used to working at night.","It took me months to get used to the cold."],
+q:`When I was a child, I ___ climb trees every day.|was used to;would;am used to;get used to|1|Acción repetida del pasado: would (o used to).
+I ___ have a beard, but I shaved it off.|would;used to;was used to;got used to|1|Estado pasado: solo used to.
+Don't worry, you'll soon get used to ___ in English.|work;working;worked;to work|1|Get used to + -ing.
+I'm not used to ___ so much traffic.|see;seeing;have seen;saw|1|Be used to + -ing.
+___ you use to play any sports at school?|Were;Did;Would;Are|1|Pregunta con used to: Did you use to...?
+It's hard to ___ used to the new system.|be;get;use;make|1|Proceso: get used to.
+She ___ live near here, didn't she?|would;used to;was used to;is used to|1|Estado pasado: used to.
+He's a nurse, so he ___ working nights.|used to;is used to;would;uses to|1|Estar acostumbrado: is used to.`},
+{id:'mixcond',lv:'C1',title:'Condicionales mixtos y variantes',sub:'mixed, unless, provided that, inversión',body:`
+<p><b>Condicional mixto</b>: mezcla tiempos cuando la condición y el resultado están en momentos distintos.</p>
+<ul><li>Pasado → presente: <i>If I had studied medicine, I <b>would be</b> a doctor now.</i></li>
+<li>Presente → pasado: <i>If I <b>weren't</b> so shy, I would have spoken to her.</i></li></ul>
+<p><b>Alternativas a if</b>: unless (a menos que), provided / providing that, as long as, on condition that, suppose / supposing, otherwise, but for + nombre.</p>
+<p><b>Inversión formal</b> (sin if): <i>Had I known</i> = If I had known · <i>Were she here</i> = If she were here · <i>Should you need help</i> = If you need help.</p>`,
+ex:["If I hadn't missed the train, I'd be at home now.","Had I known, I would have called.","Should you have any questions, please contact us.","But for your help, we would have failed."],
+q:`If I had taken that job, I ___ in London now.|would live;would be living;will live;would have lived|1|Pasado → presente: would + infinitivo (continuo).
+If she ___ so stubborn, she would have accepted the offer.|isn't;wasn't;weren't;hadn't|2|Presente (rasgo permanente) → pasado: weren't.
+___ I known about the strike, I would have taken the car.|If;Had;Have;Should|1|Inversión: Had I known = If I had known.
+___ you require further information, please call us.|Would;Should;Were;Had|1|Inversión formal: Should you...
+You can borrow my car ___ you drive carefully.|unless;provided that;otherwise;in case|1|Provided that = siempre que.
+___ we leave now, we'll miss the train.|If;Unless;Provided;As long as|1|Unless = a menos que.
+___ the storm, the match would have finished on time.|Without;But for;Unless;Provided|1|But for + nombre = si no hubiera sido por.
+___ he to resign, who would replace him?|Had;Should;Were;Would|2|Were + sujeto + to + infinitivo: hipótesis formal.`},
+{id:'cleft',lv:'C1',title:'Oraciones hendidas (cleft)',sub:'It was... that / What... is',body:`
+<p>Sirven para <b>enfatizar</b> una parte de la frase, como en español "fue María quien..." o "lo que necesito es...".</p>
+<ul><li><b>It-cleft</b>: <i>It was <b>Maria</b> who called.</i> · <i>It's <b>the price</b> that worries me.</i></li>
+<li><b>Wh-cleft</b>: <i>What I need <b>is</b> a break.</i> · <i>What happened was that we got lost.</i></li>
+<li><b>All / The thing / The reason</b>: <i>All I want is some peace.</i> · <i>The reason (why) I left is...</i></li>
+<li>Con verbo: <i>What she did was <b>(to) resign</b>.</i></li>
+<li><b>It wasn't until... that</b>: <i>It wasn't until midnight that he arrived.</i></li></ul>`,
+ex:["It was in Rome that they first met.","What annoys me is his attitude.","All I did was ask a question.","It wasn't until I left that I realised."],
+q:`It was my brother ___ broke the window, not me.|which;who;what;whom|1|It-cleft con persona: who (o that).
+___ I really need is a long holiday.|That;What;Which;It|1|Wh-cleft: What I need is...
+___ was only when I got home that I noticed.|It;What;That;There|0|It was only when... that...
+All he ___ was complain about the food.|made;did;had;was|1|All he did was + infinitivo.
+What happened ___ that the train broke down.|is;was;had;did|1|What happened was that...
+It wasn't ___ the end of the film that I understood.|when;until;since;before|1|It wasn't until... that...
+The reason ___ I called is to apologise.|what;why;because;that's|1|The reason why...
+What she did ___ to call the police.|was;did;is being;had|0|What she did was (to) + infinitivo.`},
+{id:'partcl',lv:'C1',title:'Oraciones de participio',sub:'Having finished..., Built in 1890...',body:`
+<p>Permiten unir ideas sin conjunciones y suenan muy naturales en textos escritos.</p>
+<ul><li><b>-ing</b> (activa, al mismo tiempo): <i><b>Walking</b> home, I saw an accident.</i></li>
+<li><b>Having + participio</b> (activa, antes): <i><b>Having finished</b> the report, she went home.</i></li>
+<li><b>Participio pasado</b> (pasiva): <i><b>Built</b> in 1890, the bridge is still in use.</i></li>
+<li>Negativa: <i><b>Not knowing</b> what to do, I called my mum.</i></li></ul>
+<p>Cuidado con el <b>dangling participle</b>: el sujeto implícito tiene que ser el mismo. <s>Walking down the street, the rain started.</s> (¡la lluvia no camina!)</p>`,
+ex:["Having lived abroad, she speaks four languages.","Not wanting to wake anyone, he tiptoed upstairs.","Written in 1949, the novel still feels modern."],
+q:`___ the instructions, I couldn't assemble the desk.|Not understanding;Not understood;Having not understand;Didn't understand|0|Negativa con participio: Not + -ing.
+___ all day, she was exhausted.|Having worked;Worked;Being worked;Have worked|0|Acción anterior: Having + participio.
+___ in 1999, the company now employs 5,000 people.|Founding;Having founded;Founded;Being founding|2|Sentido pasivo: Founded.
+___ the door, he noticed the window was open.|Opened;Opening;Having been opened;To open|1|Acción simultánea, activa: Opening.
+___ by the news, she burst into tears.|Shocking;Shocked;Having shocked;To shock|1|Pasiva (ella fue afectada): Shocked.
+___ his keys, he had to wait outside.|Having lost;Lost;Losing been;Being lost|0|Acción anterior: Having lost.
+The man ___ next to me on the train was reading my newspaper.|sat;sitting;having sat;sits|1|Reducida de relativo activa: sitting (who was sitting).
+Most of the people ___ to the party didn't come.|inviting;invited;having invited;invite|1|Reducida pasiva: invited (who were invited).`},
+{id:'advpass',lv:'C1',title:'Pasiva avanzada',sub:'It is said that..., have something done',body:`
+<ul><li><b>Pasiva impersonal</b>: <i><b>It is said that</b> he is a millionaire.</i> = <i>He <b>is said to be</b> a millionaire.</i></li>
+<li>Pasado: <i>He <b>is believed to have left</b> the country.</i></li>
+<li>Con verbos como: say, believe, think, report, know, expect, consider, claim.</li>
+<li><b>Have / get something done</b>: alguien lo hace por ti. <i>I'm having my hair cut.</i> · <i>We got the car repaired.</i></li>
+<li>Pasiva con <b>gerundio e infinitivo</b>: <i>I hate <b>being told</b> what to do.</i> · <i>It needs <b>to be done</b> today.</i></li>
+<li><b>Need + -ing</b> con sentido pasivo: <i>The walls need <b>painting</b>.</i></li></ul>`,
+ex:["The painting is thought to be worth millions.","She is reported to have resigned.","I need to get my phone fixed.","Nobody likes being criticised."],
+q:`The suspect is believed ___ the country last week.|to leave;to have left;leaving;having left|1|Pasado: to have + participio.
+___ that the treasure is buried here.|It says;It is said;They are said;Is said|1|Pasiva impersonal: It is said that...
+She is known ___ a brilliant pianist.|being;to be;be;to being|1|Be known to be...
+I'm going to have my car ___ tomorrow.|service;serviced;servicing;to service|1|Have something done: participio.
+He hates ___ in front of other people.|correcting;being corrected;to correct;be corrected|1|Pasiva con gerundio: being corrected.
+The garden needs ___ .|water;watering;to water;watered|1|Need + -ing con sentido pasivo.
+The minister is expected ___ later today.|resigning;to resign;resign;to have resign|1|Futuro: is expected to + infinitivo.
+We got the documents ___ by a professional.|translate;translated;translating;to translate|1|Get something done.`},
+{id:'repverbs',lv:'C1',title:'Verbos para reportar',sub:'deny, urge, accuse, insist...',body:`
+<p>En vez de repetir <i>said</i>, usa verbos que resumen la intención. Cada uno tiene su <b>estructura</b>:</p>
+<div class="tw"><table><tr><th>Estructura</th><th>Verbos</th><th>Ejemplo</th></tr>
+<tr><td>+ to infinitivo</td><td>agree, offer, promise, refuse, threaten</td><td>She refused to help.</td></tr>
+<tr><td>+ persona + to</td><td>advise, urge, warn, remind, encourage, persuade</td><td>He urged me to apply.</td></tr>
+<tr><td>+ -ing</td><td>admit, deny, suggest, recommend</td><td>He denied stealing it.</td></tr>
+<tr><td>+ preposición + -ing</td><td>accuse sb of, blame sb for, apologise for, insist on, congratulate sb on</td><td>They accused him of lying.</td></tr>
+<tr><td>+ that</td><td>explain, point out, claim, complain, admit</td><td>She pointed out that it was late.</td></tr></table></div>`,
+ex:["He apologised for being late.","She warned us not to touch it.","They insisted on paying the bill.","He admitted that he had made a mistake."],
+q:`"I didn't take your money!" He denied ___ my money.|to take;taking;take;that take|1|Deny + -ing.
+"You really should see a doctor." She urged me ___ a doctor.|seeing;to see;see;that I see|1|Urge + persona + to.
+"You broke it!" She accused me ___ it.|for breaking;of breaking;to break;breaking|1|Accuse sb of + -ing.
+"I'll pay, I really want to." He insisted ___ .|to pay;on paying;paying;for paying|1|Insist on + -ing.
+"Don't forget to call Mum." He reminded me ___ Mum.|calling;to call;call;of calling|1|Remind + persona + to.
+"Sorry I'm late." She apologised ___ late.|to be;for being;of being;being|1|Apologise for + -ing.
+"Why don't we take a taxi?" He suggested ___ a taxi.|us to take;taking;to take;take|1|Suggest + -ing.
+"Well done on passing!" They congratulated me ___ the exam.|for passing;on passing;to pass;of passing|1|Congratulate sb on + -ing.`},
+{id:'subj',lv:'C1',title:'Subjuntivo y estructuras formales',sub:'It\'s essential that he be..., It\'s time...',body:`
+<p>El inglés tiene un <b>subjuntivo</b> que es simplemente el infinitivo sin <i>to</i>, igual para todas las personas. Se usa en registro formal tras:</p>
+<ul><li>Verbos: <b>insist, recommend, suggest, demand, propose, request</b> + that: <i>They demanded that he <b>resign</b>.</i></li>
+<li>Adjetivos: <b>essential, vital, crucial, important</b> + that: <i>It is vital that she <b>be</b> informed.</i></li></ul>
+<p>En inglés británico menos formal se usa <b>should</b>: <i>They suggested that he should resign.</i></p>
+<p><b>Pasados "irreales"</b> (aunque hablan del presente): <i>It's (high) time we <b>left</b>.</i> · <i>I'd rather you <b>didn't</b> smoke here.</i> · <i>He acts as if he <b>were</b> the boss.</i></p>`,
+ex:["The doctor recommended that she rest for a week.","It's essential that every student attend.","It's high time you found a job.","I'd rather you told me the truth."],
+q:`The committee insisted that he ___ immediately.|resigns;resign;resigned;will resign|1|Subjuntivo: resign (sin -s).
+It is vital that the patient ___ kept warm.|is;be;was;will be|1|Subjuntivo de be: be.
+It's high time we ___ home.|go;went;will go;have gone|1|It's time + pasado.
+I'd rather you ___ my phone without asking.|don't use;didn't use;won't use;not use|1|I'd rather + persona + pasado.
+She talks as if she ___ an expert.|is being;were;be;will be|1|As if + were (irreal).
+They recommended that she ___ a lawyer.|consults;consult;consulted;to consult|1|Recommend that + subjuntivo.
+I'd rather ___ at home tonight.|stay;stayed;to stay;staying|0|Mismo sujeto: I'd rather + infinitivo.
+It's essential that nobody ___ about this.|finds out;find out;found out;will find out|1|Subjuntivo: find out.`},
+{id:'ellip',lv:'C2',title:'Elipsis y sustitución',sub:'so, not, do so, one(s), neither',body:`
+<p>Los hablantes nativos evitan repetir: omiten o sustituyen palabras. Es clave en el Use of English de C1/C2.</p>
+<ul><li><b>so / not</b> tras think, hope, expect, suppose, be afraid: <i>Will it rain? — I hope <b>not</b>. / I think <b>so</b>.</i></li>
+<li><b>do so</b> sustituye una acción (formal): <i>He promised to call, but he didn't <b>do so</b>.</i></li>
+<li><b>one / ones</b> sustituyen nombres contables: <i>I'd like the red <b>one</b>.</i></li>
+<li><b>Elipsis tras auxiliares</b>: <i>I haven't finished, but Ana <b>has</b>.</i> · <i>She can swim, and <b>so can</b> I.</i> · <i>He didn't go, and <b>neither / nor did</b> I.</i></li>
+<li><b>to</b> sin verbo: <i>I didn't want to go, but I had <b>to</b>.</i></li></ul>`,
+ex:["Is he coming? — I'm afraid not.","I didn't like the film, and neither did my wife.","She said she would apologise, and she did so the next day."],
+q:`Will the shop be open tomorrow? — I don't think ___ .|it;so;not;that|1|I don't think so.
+Is she going to resign? — I hope ___ !|not;no;don't;so not|0|Deseo negativo: I hope not.
+I haven't seen the film, but my sister ___ .|did;has;saw;have|1|Elipsis con el mismo auxiliar: has.
+He doesn't eat meat, and ___ does his wife.|so;neither;either;also|1|Negativa compartida: neither does.
+They asked him to leave, but he refused to do ___ .|it;so;that;this|1|Do so sustituye la acción.
+These shoes are too small. Do you have bigger ___ ?|one;ones;them;some one|1|Plural contable: ones.
+I'd love to come, but I'm not sure I'll be able ___ .|to;it;so;that|0|To sin verbo para evitar repetir.
+She works harder than her colleagues ___ .|are;do;work it;does|1|Elipsis comparativa: than they do.`},
+{id:'fronting',lv:'C2',title:'Inversión avanzada y fronting',sub:'Little did she know, So + adj + was...',body:`
+<p>A nivel C2 se espera dominar las inversiones más raras:</p>
+<ul><li><b>Little</b> did she know... · <b>At no time</b> did I agree... · <b>Under no circumstances</b> should you...</li>
+<li><b>No sooner</b> had I arrived <b>than</b>... · <b>Scarcely / Barely</b> had... <b>when</b>...</li>
+<li><b>Not until</b> later did I realise... · <b>Only by</b> working together can we...</li>
+<li><b>So</b> + adj + was + nombre + that: <i>So strong was the wind that trees fell.</i></li>
+<li><b>Such</b> was + nombre + that: <i>Such was the demand that tickets sold out.</i></li>
+<li><b>Fronting</b> (adelantar para dar énfasis, sin inversión): <i>Strange as it may seem, ... · Try as he might, he couldn't...</i></li></ul>`,
+ex:["Little did they realise what was about to happen.","No sooner had we sat down than the phone rang.","So severe was the damage that the road was closed.","Try as I might, I couldn't remember her name."],
+q:`Little ___ that he was being followed.|he knew;did he know;he did know;knew he|1|Little + auxiliar + sujeto.
+No sooner had I closed the door ___ the phone rang.|when;than;that;then|1|No sooner... than.
+Under no circumstances ___ leave the building.|you should;should you;you must not;don't you|1|Inversión tras expresión negativa.
+So loud ___ that nobody could hear.|the music was;was the music;the music is;did the music|1|So + adj + verbo + sujeto.
+___ was the demand that the shop ran out.|So;Such;Very;Too|1|Such was + nombre + that.
+Not until the results came out ___ how well she had done.|she realised;did she realise;she did realise;realised she|1|Not until... + inversión.
+___ as it may seem, I've never seen the sea.|Strange;Strangely;So strange;However|0|Adj + as + it may seem.
+Only by practising every day ___ fluency.|you will achieve;will you achieve;you achieve;achieve you|1|Only by + inversión.`},
+{id:'hedging',lv:'C2',title:'Matizar y suavizar (hedging)',sub:'tend to, arguably, it would appear...',body:`
+<p>En textos académicos y en Speaking de C1/C2 se valora <b>no ser categórico</b>. Recursos:</p>
+<ul><li>Verbos: <b>appear / seem / tend / suggest / indicate</b>: <i>The data <b>would appear to suggest</b>...</i></li>
+<li>Modales: <b>may, might, could</b>: <i>This <b>may</b> be due to...</i></li>
+<li>Adverbios: <b>arguably, presumably, seemingly, to some extent, largely, by and large</b></li>
+<li>Expresiones: <b>It could be argued that... · There is some evidence that... · It is widely held that...</b></li>
+<li>Para suavizar desacuerdos: <b>I'm not entirely convinced that... · I see your point, but...</b></li></ul>
+<p>Lo contrario, para mostrar certeza: <b>undeniably, unquestionably, there is no doubt that</b>.</p>`,
+ex:["It could be argued that social media has made us lonelier.","The results would seem to indicate a link.","This is arguably his best novel."],
+q:`It ___ be argued that the policy has failed.|could;must;should;will|0|Hedging: It could be argued...
+The figures ___ to suggest a slight improvement.|appear;are appearing;appeared to be;seem it|0|Appear to + infinitivo.
+This is ___ the most important discovery of the decade.|arguably;argue;arguable;argued|0|Adverbio: arguably.
+Young people ___ to spend more time online than their parents.|tend;are tending;used;tends|0|Generalización prudente: tend to.
+I'm not ___ convinced by his argument.|entire;entirely;whole;totally not|1|Suavizar: not entirely convinced.
+___ and large, the project has been a success.|By;On;In;For|0|By and large = en general.
+It is ___ held that exercise improves mood.|wide;widely;widen;width|1|It is widely held that...
+The decline may ___ partly due to the weather.|being;be;been;to be|1|May + be + due to.`},
+{id:'nomin',lv:'C2',title:'Nominalización y estilo académico',sub:'decide → the decision to...',body:`
+<p>El inglés formal convierte verbos y adjetivos en <b>nombres</b> para sonar objetivo y condensado:</p>
+<ul><li><i>The government decided to raise taxes, which angered people.</i> → <b>The government's decision to raise taxes caused widespread anger.</b></li>
+<li><i>Prices rose quickly.</i> → <b>There was a rapid rise in prices.</b></li>
+<li><i>Because they failed...</i> → <b>Their failure to...</b></li></ul>
+<p>Sufijos frecuentes: <b>-tion, -ment, -ance/-ence, -ity, -ness, -al</b> (approve → approval, refuse → refusal, arrive → arrival).</p>
+<p>Úsalo en essays, reports y proposals, pero sin abusar: en emails informales suena rígido.</p>`,
+ex:["The introduction of the new law led to a reduction in crime.","Her refusal to cooperate delayed the investigation.","There has been a marked improvement in results."],
+q:`The ___ of the new manager surprised everyone.|appoint;appointment;appointing;appointed|1|Nombre: appointment.
+Their ___ to agree on a date caused problems.|fail;failure;failing;failed|1|Nombre: failure (to).
+There was a significant ___ in unemployment last year.|reduce;reduction;reducing;reductive|1|Nombre: reduction.
+The project needs the ___ of the board.|approve;approval;approving;approvement|1|approve → approval.
+Her ___ of the offer disappointed us.|refuse;refusal;refusement;refusing|1|refuse → refusal.
+The ___ of the evidence is still being debated.|reliable;reliability;reliance;relying|1|reliable → reliability.
+We were impressed by the ___ of her research.|thorough;thoroughness;thoroughly;thoroughity|1|thorough → thoroughness.
+The ___ of the train was delayed by fog.|arrive;arrival;arriving;arrivance|1|arrive → arrival.`},
+{id:'prepphr',lv:'C2',title:'Preposiciones dependientes',sub:'object to, in charge of, on the verge of',body:`
+<p>En C2 muchos errores vienen de la preposición que acompaña a un verbo, adjetivo o nombre. No se deducen: <b>se memorizan en bloque</b>.</p>
+<div class="tw"><table><tr><th>Verbo</th><th>Adjetivo</th><th>Nombre / expresión</th></tr>
+<tr><td>object <b>to</b> -ing</td><td>oblivious <b>to</b></td><td>on the verge <b>of</b></td></tr>
+<tr><td>refrain <b>from</b></td><td>conducive <b>to</b></td><td>in the light <b>of</b></td></tr>
+<tr><td>dwell <b>on</b></td><td>indicative <b>of</b></td><td>at odds <b>with</b></td></tr>
+<tr><td>abide <b>by</b></td><td>susceptible <b>to</b></td><td>in lieu <b>of</b></td></tr>
+<tr><td>comply <b>with</b></td><td>devoid <b>of</b></td><td>on the grounds <b>that / of</b></td></tr></table></div>`,
+ex:["He was oblivious to the danger.","Please refrain from smoking.","The noise is not conducive to studying.","Her version is at odds with the facts."],
+q:`I strongly object ___ being treated like this.|at;to;for;against|1|Object to + -ing.
+Passengers must refrain ___ using phones.|of;to;from;at|2|Refrain from.
+She seemed completely oblivious ___ the chaos around her.|of;to;from;about|1|Oblivious to.
+The company was on the verge ___ bankruptcy.|to;of;at;in|1|On the verge of.
+Don't dwell ___ your mistakes.|in;on;at;about|1|Dwell on.
+His behaviour is indicative ___ a deeper problem.|to;of;for;about|1|Indicative of.
+The new rules are at odds ___ our values.|to;with;against;from|1|At odds with.
+All members must abide ___ the rules.|to;by;with;on|1|Abide by.`}
+];
+GRAMMAR6.forEach(g=>{if(GRAMMAR.some(x=>x.id===g.id))return;g.quiz=parseQ(g.q);GRAMMAR.push(g)});
+
+/* ===== Bloque 6d: banco del Entrenador Use of English (B2–C2) ===== */
+const UOE_SRC={
+wf:`B2|The film was a huge ___ with audiences all over the world.|SUCCEED|success|Nombre: succeed → success.
+B2|She's very ___ ; she never forgets a birthday.|THOUGHT|thoughtful|Adjetivo positivo con -ful.
+B2|The ___ of the new bridge took three years.|CONSTRUCT|construction|Nombre con -ion.
+B2|It's ___ to drive without insurance.|LEGAL|illegal|Prefijo negativo il- delante de l.
+B2|We were impressed by the ___ of the staff.|KIND|kindness|Nombre abstracto con -ness.
+B2|The instructions were completely ___ ; nobody understood them.|CONFUSE|confusing|Adjetivo -ing: algo que causa confusión.
+B2|Prices have risen ___ over the last year.|DRAMATIC|dramatically|Adverbio de adjetivo en -ic: -ally.
+B2|There's a ___ of nurses in many hospitals.|SHORT|shortage|Nombre: short → shortage.
+C1|Her ___ to compromise made the negotiations difficult.|WILLING|unwillingness|Dos cambios: prefijo un- y sufijo -ness.
+C1|The museum is ___ by public transport.|ACCESS|accessible/inaccessible|Adjetivo con -ible (según el sentido, también inaccessible).
+C1|The new law has been ___ unpopular.|WIDE|widely|Adverbio: widely unpopular.
+C1|His ___ behaviour got him into trouble at school.|RESPECT|disrespectful|Prefijo dis- y sufijo -ful.
+C1|The museum has an ___ collection of Roman coins.|IMPRESS|impressive|Adjetivo con -ive.
+C1|We need to ___ our position in the market.|STRONG|strengthen|Verbo con cambio interno: strong → strengthen.
+C1|The results were ___ with previous studies.|CONSIST|consistent|Adjetivo: consistent with.
+C1|There is a growing ___ that we need to act now.|AWARE|awareness|Nombre: aware → awareness.
+C1|The plan seemed ___ at first, but it worked.|PRACTICE|impractical|Prefijo im- y sufijo -al.
+C1|The ___ of the project depends on funding.|CONTINUE|continuation|Nombre: continuation.
+C2|The government has been accused of ___ the risks.|ESTIMATE|underestimating|Prefijo under- (quedarse corto) + -ing.
+C2|His remarks were seen as deeply ___ to the victims.|SENSE|insensitive|Prefijo in- + sufijo -itive.
+C2|The ___ of the old town is a priority for the council.|SERVE|preservation|Prefijo pre- + -ation.
+C2|The two accounts are ___ ; one of them must be false.|RECONCILE|irreconcilable|Prefijo ir- + -able.
+C2|She showed remarkable ___ in the face of adversity.|RESILIENT|resilience|Nombre: resilience.
+C2|The decision was taken ___ , without any consultation.|LATERAL|unilaterally|Cambio de prefijo: uni- + -ly.
+C2|Critics praised the novel's ___ portrayal of grief.|COMPROMISE|uncompromising|Prefijo un- + -ing: uncompromising (sin concesiones).
+C2|The proposal met with ___ approval from the board.|QUALIFY|unqualified|Unqualified approval = aprobación total.
+C2|The project was abandoned because of its sheer ___ .|FEASIBLE|unfeasibility/infeasibility|Prefijo un- + -ity.`,
+kwt:`B2|I haven't been to the cinema for months.|LAST|It's months ___ to the cinema.|since I last went/since I last was|Since I last + pasado: desde la última vez que...
+B2|"Don't touch the paint," she said to us.|TOLD|She ___ the paint.|told us not to touch|Orden negativa en estilo indirecto: told + persona + not to.
+B2|It's possible that he missed the train.|MIGHT|He ___ the train.|might have missed|Posibilidad en pasado: might have + participio.
+B2|I'd prefer to stay at home tonight.|RATHER|I ___ at home tonight.|would rather stay/'d rather stay|Would rather + infinitivo sin to.
+B2|They cancelled the match because of the rain.|CALLED|The match ___ because of the rain.|was called off|Pasiva de phrasal verb: was called off.
+B2|It was a mistake to sell my car.|WISH|I ___ my car.|wish I hadn't sold/wish I had not sold|Arrepentimiento: wish + past perfect.
+B2|The concert was so good that we stayed until the end.|SUCH|It ___ that we stayed until the end.|was such a good concert|Such + a + adj + nombre.
+C1|I was about to leave when the phone rang.|POINT|I was ___ when the phone rang.|on the point of leaving|Be on the point of + -ing.
+C1|People say that the castle is haunted.|SAID|The castle ___ haunted.|is said to be|Pasiva impersonal: is said to be.
+C1|I didn't realise how serious the problem was until later.|ONLY|___ how serious the problem was.|only later did I realise|Inversión: Only later did I...
+C1|They think the fire was started deliberately.|THOUGHT|The fire ___ deliberately.|is thought to have been started|Pasiva impersonal en pasado.
+C1|He was annoyed that nobody had asked his opinion.|EXCEPTION|He ___ having asked his opinion.|took exception to nobody|Take exception to = ofenderse por.
+C1|We couldn't have succeeded without your help.|BEEN|___ , we couldn't have succeeded.|had it not been for your help/if it hadn't been for your help|Had it not been for = si no hubiera sido por.
+C1|Everybody was surprised when she resigned.|CAME|Her resignation ___ everybody.|came as a surprise to|Come as a surprise to.
+C1|It wasn't necessary for you to bring food.|NEED|You ___ food.|needn't have brought/need not have brought|Needn't have + participio: lo hiciste sin necesidad.
+C2|I had no idea the meeting had been cancelled.|DARK|I ___ the meeting being cancelled.|was in the dark about/was completely in the dark about|Be in the dark about = no estar enterado.
+C2|There's no point in complaining to the manager.|WORTH|It ___ to the manager.|isn't worth complaining/is not worth complaining|It isn't worth + -ing.
+C2|The two candidates have very little in common.|SHARE|The two candidates ___ in common.|share very little|Share very little = tener poco en común.
+C2|It is very unlikely that the plan will succeed.|CHANCE|There ___ succeeding.|is little chance of the plan|There is little chance of + -ing.
+C2|Her success was entirely due to her hard work.|OWED|She ___ her hard work.|owed her success entirely to|Owe something to.
+C2|As soon as I arrived, it started to rain.|SOONER|No ___ it started to rain.|sooner had I arrived than|No sooner had I arrived than...
+C2|You should never, under any circumstances, open this door.|ACCOUNT|On ___ this door.|no account should you open|On no account + inversión.
+C2|I didn't expect the film to be so moving.|PREPARED|I ___ how moving the film would be.|wasn't prepared for/was not prepared for|Not be prepared for = no esperarse.`,
+oc:`B2|I'm not used ___ getting up so early.|to|Be used to + -ing.
+B2|She has lived here ___ 2015.|since|Punto de inicio: since.
+B2|This is the town ___ I was born.|where|Relativo de lugar: where.
+B2|Neither John ___ Mary came to the party.|nor|Neither... nor.
+B2|You'd better hurry, ___ you'll miss the bus.|or/otherwise|Or = si no.
+B2|It was ___ a boring film that I fell asleep.|such|Such + a + adj + nombre.
+C1|___ his age, he still runs marathons.|Despite|Despite + nombre (sin of).
+C1|Hardly ___ we sat down when the music started.|had|Hardly had... when.
+C1|There's no ___ in waiting any longer.|point|There's no point in + -ing.
+C1|___ it not for her help, we'd be lost.|Were|Inversión: Were it not for.
+C1|The more you practise, ___ better you'll get.|the|The more..., the better.
+C1|She left early ___ as to avoid the traffic.|so|So as to = para.
+C1|He talks as ___ he knew everything.|if/though|As if / as though.
+C2|Try ___ she might, she couldn't open the jar.|as|Try as she might = por más que lo intentó.
+C2|___ that as it may, we still need a decision.|Be|Be that as it may = sea como sea.
+C2|For ___ his faults, he is a loyal friend.|all|For all + nombre = a pesar de.
+C2|She took notes ___ she should forget anything.|lest|Lest = para que no (formal).
+C2|___ though it may sound, it's true.|Strange/Odd|Adj + though/as + it may sound.
+C2|The idea was dismissed ___ of hand.|out|Dismiss out of hand = rechazar de plano.
+C2|No ___ had he left than they started gossiping.|sooner|No sooner... than.`,
+mc:`B2|I'm sorry, I didn't ___ to break it.|mean;want;try;think|0|Mean to = tener intención.
+B2|Could you ___ me a favour?|do;make;give;take|0|Do someone a favour.
+B2|The concert was cancelled ___ to bad weather.|due;because;owing;since|0|Due to + nombre.
+B2|She ___ a lot of effort into the project.|put;made;did;gave|0|Put effort into.
+C1|The new policy has ___ a lot of criticism.|come in for;come up with;come across;come about|0|Come in for criticism = recibir críticas.
+C1|It's a ___ conclusion that prices will rise.|foregone;forgone;finished;closed|0|A foregone conclusion.
+C1|We need to ___ a balance between cost and quality.|strike;hit;make;reach|0|Strike a balance.
+C1|The two reports are ___ odds with each other.|at;in;on;by|0|At odds with.
+C1|He was ___ aware of the dangers.|fully;wholly;deeply;highly|0|Fully aware: la collocation más natural.
+C1|She was ___ disappointed with the result.|bitterly;sharply;heavily;strongly|0|Bitterly disappointed.
+C2|The storm ___ havoc along the coast.|wreaked;caused;did;made|0|Wreak havoc es la collocation fija.
+C2|His warnings fell on ___ ears.|deaf;closed;blind;dull|0|Fall on deaf ears.
+C2|The minister was ___ to explain the decision.|hard-pressed;hard-pushed;hard-hit;hard-line|0|Be hard-pressed to = tener dificultades para.
+C2|The proposal was rejected out of ___ .|hand;mind;place;order|0|Out of hand = de plano.
+C2|Her latest novel has received ___ acclaim.|widespread;broad;large;wide-ranging|0|Widespread acclaim.
+C2|There's a ___ difference between the two.|subtle;thin;faint;slender|0|A subtle difference.
+C2|The scandal ___ doubt on his integrity.|cast;threw;put;placed|0|Cast doubt on.
+C2|They went to great ___ to hide the truth.|lengths;distances;extents;measures|0|Go to great lengths.`};
+const UOE={};Object.entries(UOE_SRC).forEach(([t,src])=>{UOE[t]=src.trim().split('\n').map((l,i)=>{const p=l.split('|');const id=t+i;
+  if(t==='wf')return {id,t,lv:p[0],s:p[1],stem:p[2],ans:p[3].split('/'),why:p[4]};
+  if(t==='kwt')return {id,t,lv:p[0],first:p[1],key:p[2],s:p[3],ans:p[4].split('/'),why:p[5]};
+  if(t==='oc')return {id,t,lv:p[0],s:p[1],ans:p[2].split('/'),why:p[3]};
+  return {id,t,lv:p[0],s:p[1],opts:p[2].split(';'),a:+p[3],why:p[4]}})});
+
+/* ===== Bloque 6e: nivel C2, Entrenador Use of English y Ruta a tu examen ===== */
+(function(){
+/* --- Nivel C2 --- */
+if(!LEVELS.includes('C2'))LEVELS.push('C2');W.C2=6;
+
+/* --- Más contenido C1–C2 para las secciones que ya existían --- */
+`C2|Had I been aware of the implications, I would never have signed.|Had;Should;Were;Would|0
+C2|The proposal was rejected ___ the grounds that it was too costly.|on;in;at;for|0
+C2|She's the last person I'd expect to ___ her word.|go back on;go back to;go off;go over|0
+C2|So ___ was the evidence that the jury needed only an hour.|compelling;compelled;compulsive;compelled by|0
+C1|By the time we arrived, the film ___ .|had already started;already started;has already started;was already starting|0
+C1|It's high time the government ___ action.|took;takes;will take;has taken|0`.split('\n').forEach(l=>{const [lv,q,o,a]=l.split('|');if(!PLACE.some(p=>p.q===q))PLACE.push({lv,q,opts:o.split(';'),a:+a})});
+`C1|The findings suggest that the policy has had a negligible impact on emissions.
+C1|Had it not been for the volunteers, the event would have been a disaster.
+C1|Despite mounting pressure, the minister refused to step down.
+C1|What concerns me most is the lack of long-term planning.
+C2|The novel's protagonist is plagued by a pervasive sense of unease.
+C2|Little did they suspect that the deal was about to fall through.
+C2|Be that as it may, the committee's decision is final.
+C2|Her meticulous research cast doubt on decades of received wisdom.`.split('\n').forEach(l=>{const [lv,t]=l.split('|');if(!DICT.some(d=>d.t===t))DICT.push({lv,t})});
+`C1|Some people say that technology is making us less patient. To what extent do you agree?
+C1|What are the advantages and disadvantages of working from home?
+C1|How has your town changed in the last ten years, and is it for the better?
+C2|Is it ever acceptable to break the law for a good cause? Discuss.
+C2|To what extent should governments be responsible for people's health?
+C2|Do you think the arts deserve public funding when other services are struggling?`.split('\n').forEach(l=>{const [lv,t]=l.split('|');if(!SPEAKQ.some(d=>d.t===t))SPEAKQ.push({lv,t})});
+`C1|Essay (220–260 palabras): ¿Deberían las ciudades prohibir los coches en el centro? Analiza dos de estos aspectos: salud, comercio local, transporte público, y di cuál es más importante.
+C1|Propuesta (220–260): tu empresa quiere mejorar el bienestar de los empleados. Escribe una propuesta con la situación actual, tus sugerencias y los beneficios esperados.
+C1|Reseña (220–260): reseña un libro o una serie que te haya hecho cambiar de opinión sobre algo. Explica por qué y a quién se la recomendarías.
+C2|Essay (240–280): resume y evalúa estas dos posturas y da tu opinión: (1) "La educación universitaria debería ser gratuita para todos." (2) "Quien se beneficia de un título debe pagarlo."
+C2|Artículo (280–320): escribe un artículo para una revista cultural titulado "Lo que perdemos cuando lo traducimos todo".
+C2|Informe (280–320): eres consultor para un ayuntamiento que quiere atraer turismo sostenible. Analiza la situación actual y haz recomendaciones justificadas.`.split('\n').forEach(l=>{const [lv,t]=l.split('|');if(!WPROMPTS.some(d=>d.t===t))WPROMPTS.push({lv,t})});
+[{id:'r4',lv:'C1',title:'The myth of multitasking',text:`Most of us take pride in our ability to juggle several tasks at once: answering emails during meetings, listening to podcasts while cooking, scrolling through the news as the television drones on in the background. Yet a growing body of research suggests that what we call multitasking is, in fact, rapid task-switching, and that it comes at a considerable cost. Every time the brain shifts its attention, it needs a moment to reorient itself, and these tiny delays accumulate. Studies have found that people who habitually divide their attention perform worse on memory tests and are more easily distracted than those who focus on one thing at a time. Ironically, heavy multitaskers tend to overestimate their own efficiency. None of this means we should abandon modern technology, but it does suggest that the most productive thing we can do is, paradoxically, to do less at once.`,
+ gloss:{'take pride in':'enorgullecerse de','juggle':'hacer malabares, compaginar','drones on':'sigue sonando monótona','a growing body of research':'cada vez más investigaciones','reorient':'reorientarse','accumulate':'se acumulan','habitually':'habitualmente','overestimate':'sobrestimar','abandon':'abandonar','paradoxically':'paradójicamente'},
+ q:`According to the text, multitasking is really...|doing two things perfectly at once;switching quickly between tasks;a skill only some people have|1
+What happens to heavy multitaskers in studies?|They remember more;They are more easily distracted;They are more efficient|1
+What is ironic about multitaskers?|They believe they are more efficient than they are;They hate technology;They prefer to do one thing|0
+What does the writer recommend?|Giving up technology;Doing fewer things at the same time;Working longer hours|1`},
+{id:'r5',lv:'C2',title:'In praise of boredom',text:`There was a time when boredom was regarded as the natural condition of childhood, an empty stretch of afternoon to be endured rather than solved. Today it is treated almost as a malfunction, a gap to be plugged with screens before it can do any damage. This is a pity, for boredom may be among the most underrated of human experiences. Psychologists who study it describe a peculiar restlessness that, far from being merely unpleasant, nudges the mind towards invention: deprived of external stimulation, we begin to manufacture our own. Daydreams, ambitious plans and half-formed ideas tend to surface precisely when nothing else is clamouring for our attention. None of this is to romanticise tedium; prolonged, inescapable boredom is corrosive, and there is nothing creative about a soul-destroying job. But the fleeting, low-stakes boredom of a long train journey without a phone might be worth reclaiming. We may find, somewhat to our surprise, that we were better company for ourselves than we had assumed.`,
+ gloss:{'endured':'soportado','malfunction':'avería, fallo','plugged':'tapado, rellenado','underrated':'infravalorado','restlessness':'inquietud','nudges':'empuja suavemente','deprived of':'privados de','clamouring for':'reclamando a gritos','romanticise':'idealizar','tedium':'tedio','corrosive':'corrosivo, dañino','fleeting':'pasajero','low-stakes':'sin importancia, de poco riesgo','reclaiming':'recuperar'},
+ q:`How is boredom treated today, according to the writer?|As a natural part of childhood;As a problem to be fixed immediately;As a source of creativity|1
+What does boredom do to the mind, according to psychologists?|It encourages it to create its own stimulation;It damages memory;It makes people lazy|0
+What is the writer's attitude to long-term boredom?|It is always creative;It can be harmful;It should be encouraged at work|1
+What does "low-stakes" boredom refer to?|Boredom with serious consequences;Brief boredom that does little harm;Boredom at work|1
+What is the main purpose of the text?|To criticise children;To argue that some boredom is valuable;To explain how to avoid boredom|1`}].forEach(r=>{if(READINGS.some(x=>x.id===r.id))return;r.quiz=parseQ(r.q);READINGS.push(r)});
+
+/* --- Entrenador Use of English --- */
+const UT={wf:['Word formation','Transforma la palabra en mayúsculas.','Parte 3'],kwt:['Key word transformation','Reescribe con la palabra clave.','Parte 4'],oc:['Open cloze','Una palabra por hueco, sin opciones.','Parte 2'],mc:['Collocations','Elige la combinación correcta.','Parte 1']};
+const UOE_SHAPE={wf:'{"items":[{"sentence":"sentence with ___ for the gap","stem":"BASE WORD IN CAPITALS","answers":["every acceptable answer"],"why_es":"explicación breve en español"}]}',
+ kwt:'{"items":[{"first":"first sentence","key":"KEY WORD","second":"second sentence with ___ where the 3-6 (C2: up to 8) missing words go","answers":["every acceptable answer for the gap, including the key word"],"why_es":"explicación breve en español"}]}',
+ oc:'{"items":[{"sentence":"sentence with ONE ___ gap for a single word","answers":["every acceptable one-word answer"],"why_es":"explicación breve en español"}]}',
+ mc:'{"items":[{"sentence":"sentence with ___","options":["correct","wrong","wrong","wrong"],"answer":0,"why_es":"explicación breve en español"}]}'};
+const uLv=()=>S.uoeLv||(lvIdx(S.level)>=lvIdx('C2')?'C2':lvIdx(S.level)>=lvIdx('C1')?'C1':'B2');
+const uStat=(t)=>{const c=S.uoe?.[t];return c?.n?`<span class="pill ${c.ok/c.n>=.7?'ok':''}">${Math.round(100*c.ok/c.n)}% · ${c.n}</span>`:'<span class="pill">Sin empezar</span>'};
+function uMark(it,ok){S.uoe=S.uoe||{};S.uoeSeen=S.uoeSeen||{};S.uoeByLv=S.uoeByLv||{};
+  for(const [o,k] of [[S.uoe,it.t],[S.uoeByLv,it.lv]]){const c=o[k]||(o[k]={n:0,ok:0});c.n++;if(ok)c.ok++}
+  if(!String(it.id).startsWith('ai'))S.uoeSeen[it.id]=ok?1:0;save()}
+function uPick(t,lv,n=8){const pool=UOE[t].filter(x=>x.lv===lv),seen=S.uoeSeen||{};
+  const fresh=shuffle(pool.filter(x=>seen[x.id]==null)),failed=shuffle(pool.filter(x=>seen[x.id]===0)),done=shuffle(pool.filter(x=>seen[x.id]===1));
+  return [...failed.slice(0,3),...fresh,...failed.slice(3),...done].slice(0,n)}
+async function uGen(t,lv){const r=await askJSON(`You are an expert Cambridge English item writer. Create 8 NEW, ORIGINAL "${UT[t][0]}" practice items (Use of English) at CEFR ${lv} level for a Spanish-speaking candidate preparing ${lv==='C2'?'C2 Proficiency':lv==='C1'?'C1 Advanced':'B2 First'}. Vary topics (science, culture, work, society, travel). Make every item unambiguous: exactly one correct answer (list acceptable variants). ${t==='kwt'?'The answer must contain the key word unchanged and be 3-6 words (C2: 3-8). ':''}${t==='mc'?'The three wrong options must be plausible near-synonyms that do not collocate. ':''}${t==='wf'?'Many items should need two changes (prefix + suffix). ':''}Explanations in Spanish, one short sentence. Return ONLY JSON: ${UOE_SHAPE[t]}`);
+  return (r.items||[]).map((x,i)=>{const id='ai'+Date.now()+i,why=String(x.why_es||'');
+    if(t==='mc'){const o=(x.options||[]).map(String);return o.length>=3&&x.sentence?{id,t,lv,s:String(x.sentence),opts:o,a:+x.answer||0,why}:null}
+    const ans=(x.answers||[]).map(String).filter(Boolean);if(!ans.length)return null;
+    if(t==='kwt')return x.first&&x.second&&x.key?{id,t,lv,first:String(x.first),key:String(x.key),s:String(x.second),ans,why}:null;
+    return x.sentence?{id,t,lv,s:String(x.sentence),stem:String(x.stem||''),ans,why}:null}).filter(Boolean)}
+function uRun(box,items,{t,lv,onEnd}){let i=0,r=0;const res=[];
+  const draw=()=>{if(i>=items.length){addXP(r*2+4,'quiz');onEnd(r,items.length,res);return}
+    const it=items[i];const gap=it.t==='mc'?'<b class="ugap">_____</b>':`<input class="gapi wide" id="uin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Respuesta">`;
+    const sent=esc(it.s).replace('___',gap);
+    box.innerHTML=`<div class="card col pop"><div class="row" style="justify-content:space-between"><span class="pill lv">${it.lv}</span><span class="small muted">${i+1} / ${items.length}</span></div><div class="bar"><i style="width:${100*i/items.length}%"></i></div>
+      ${it.t==='kwt'?`<p>${esc(it.first)}</p><p class="mono"><b>${esc(it.key)}</b></p>`:''}
+      <p class="qtext" style="line-height:2">${sent}${it.t==='wf'?` <span class="pill mono">${esc(it.stem)}</span>`:''}</p>
+      ${it.t==='mc'?`<div class="opts">${it.opts.map((o,k)=>`<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`:`<div class="row"><button class="btn pri" id="uok">Comprobar</button><button class="btn ghost" id="uskip">No lo sé</button></div>`}
+      <div id="ufb"></div></div>`;
+    const fb=(ok,ansTxt)=>{if(ok)r++;res.push({it,ok});uMark(it,ok);typeof buzz==='function'&&buzz(ok?15:[30,40,30]);
+      box.querySelector('#ufb').innerHTML=`<div class="sug" style="--mc:${ok?'var(--good)':'var(--bad)'};margin-top:6px"><span>${ok?'<b style="color:var(--good)">¡Correcto!</b>':`Respuesta: <ins>${esc(ansTxt)}</ins>`}</span><span class="small">${esc(it.why||'')}</span></div><div style="margin-top:10px"><button class="btn pri" id="unext">${i+1<items.length?'Siguiente':'Ver resultado'}</button></div>`;
+      const nx=box.querySelector('#unext');nx.onclick=()=>{i++;draw()};nx.focus()};
+    if(it.t==='mc'){box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{const k=+b.dataset.k,ok=k===it.a;box.querySelectorAll('.opt').forEach((x,j)=>{x.disabled=true;if(j===it.a)x.classList.add('ok');else if(j===k)x.classList.add('no')});fb(ok,it.opts[it.a])})}
+    else{const inp=box.querySelector('#uin');setTimeout(()=>inp.focus({preventScroll:true}),50);
+      const check=skip=>{const v=skip?'':inp.value.trim();if(!skip&&!v)return;const ok=!skip&&okAns(v,it.ans);inp.disabled=true;inp.classList.add(ok?'ok':'no');box.querySelector('#uok').remove();box.querySelector('#uskip').remove();fb(ok,it.ans.join(' / '))};
+      box.querySelector('#uok').onclick=()=>check(false);box.querySelector('#uskip').onclick=()=>check(true);inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();check(false)}}}};
+  draw()}
+VIEWS.useofenglish=el=>{let lv=uLv();
+  const paint=()=>{el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Cambridge B2 · C1 · C2</span><h1>Use of English</h1><p>Las cuatro tareas que más puntúan en el Reading and Use of English, con ejercicios cortos y explicación de cada respuesta.</p></div></div>
+    <div class="tabs" role="group" aria-label="Nivel">${['B2','C1','C2'].map(l=>`<button class="${l===lv?'on':''}" data-l="${l}" aria-pressed="${l===lv}">Nivel ${l}</button>`).join('')}</div>
+    <div class="lgroup">${Object.entries(UT).map(([t,[n,d,p]])=>{const left=UOE[t].filter(x=>x.lv===lv&&(S.uoeSeen||{})[x.id]!==1).length;return `<button class="lrow" data-t="${t}">${icoBox('useofenglish',TINT.examenes)}<span class="lt"><b>${n}</b><small>${d} ${p}.</small><span class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${uStat(t)}<span class="pill">${left?`${left} por hacer en ${lv}`:sample?'Hechos: genera más con IA':'Banco completado'}</span></span></span>${chev}</button>`}).join('')}</div>
+    <div id="ubox"></div>
+    <p class="small muted">Consejo: haz una tanda al día. Los fallos vuelven a salir hasta que los aciertes.</p>`;
+    el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{lv=S.uoeLv=b.dataset.l;save();paint()});
+    el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>start(b.dataset.t))};
+  const start=async(t,ai)=>{const box=el.querySelector('#ubox');el.querySelector('.lgroup').hidden=true;el.querySelector('.tabs').hidden=true;el.querySelector('.head p').hidden=true;let items=ai?[]:uPick(t,lv);
+    const fresh=items.filter(x=>(S.uoeSeen||{})[x.id]!==1).length;
+    if(ai||(!fresh&&sample)){box.innerHTML='<p class="typing">Creando ejercicios nuevos a tu nivel...</p>';box.scrollIntoView({behavior:'smooth',block:'start'});
+      try{items=await uGen(t,lv);if(!items.length)throw{}}catch(e){if(!items.length&&!ai)items=uPick(t,lv);else{box.innerHTML=`<p class="notice">${esc(aiErr(e))}</p>`;return}}}
+    if(!items.length){box.innerHTML='<p class="notice">No hay ejercicios de este tipo en este nivel todavía.</p>';return}
+    box.scrollIntoView({behavior:'smooth',block:'start'});
+    uRun(box,items,{t,lv,onEnd:(r,n,res)=>{box.innerHTML=`<div class="card col pop">${resultHTML(r,n)}
+      ${res.filter(x=>!x.ok).length?`<h3>Para repasar</h3><div class="col" style="gap:8px">${res.filter(x=>!x.ok).map(({it})=>`<div class="sug" style="--mc:var(--bad)"><span>${esc(it.t==='kwt'?it.first+' → '+it.s.replace('___',it.ans[0]):it.t==='mc'?it.s.replace('___',it.opts[it.a]):it.s.replace('___',it.ans[0]))}</span><span class="small">${esc(it.why||'')}</span></div>`).join('')}</div>`:''}
+      <div class="row"><button class="btn pri" id="uagain">Otra tanda</button>${sample?'<button class="btn" id="uai">Nuevos con IA</button>':''}<button class="btn ghost" id="uback">Elegir otra tarea</button></div></div>`;
+      box.querySelector('#uagain').onclick=()=>start(t);box.querySelector('#uai')?.addEventListener('click',()=>start(t,true));box.querySelector('#uback').onclick=paint}})};
+  paint()};
+
+/* --- Ruta a tu examen --- */
+const GOALS=[['c1-advanced','Cambridge C1 Advanced','C1'],['c2-proficiency','Cambridge C2 Proficiency','C2'],['b2-first','Cambridge B2 First','B2'],['ielts','IELTS (7+ para C1)','C1'],['toeic','TOEIC','B2'],['trinity-ise2','Trinity ISE II','B2'],['','Sin examen: mejorar mi nivel','']];
+const cap=x=>Math.max(0,Math.min(100,Math.round(x)));
+function readiness(){const g=S.goal||{};const L=GOALS.find(x=>x[0]===g.exam)?.[2]||(g.exam===''?S.level:'C1');const li=lvIdx(L),from=Math.max(0,li-1);
+  const inR=l=>{const i=lvIdx(l);return i>=from&&i<=li};
+  const cards=VDECKS.concat(XDECKS).filter(d=>inR(d.lv)).flatMap(d=>d.cards);const known=cards.filter(c=>(S.srs[c.id]?.r||0)>=2).length;
+  const gs=GRAMMAR.filter(x=>inR(x.lv));const gok=gs.filter(x=>(S.lessons[x.id]||0)>=75).length;
+  const ul=S.uoeByLv?.[L];const uoe=ul?.n?100*(ul.ok/ul.n)*Math.min(1,ul.n/80):0;
+  const ex=EXAMS.find(e=>e.id===g.exam);let er=0,ec=0,et=0;if(ex)ex.papers.forEach(pp=>pp.parts.forEach(p=>{if(['writing','speaking','readAloud'].includes(p.kind))return;et++;const c=S.pr?.[exKey(ex,p)];if(c?.n){ec++;er+=c.ok/c.n}}));
+  const exam=ex&&et?100*(ec?er/ec:0)*(ec/et):0;
+  const tot=k=>Object.values(S.days||{}).reduce((a,d)=>a+(d[k]||0),0);
+  const prod=100*Math.min(1,tot('write')/25)*.5+100*Math.min(1,tot('speak')/40)*.5;
+  const rows=[['Vocabulario',cap(cards.length?100*known/cards.length:0),'#vocabulario',`${known} de ${cards.length} tarjetas de ${LEVELS[from]}–${L} dominadas`],
+    ['Gramática',cap(gs.length?100*gok/gs.length:0),'#gramatica',`${gok} de ${gs.length} lecciones de ${LEVELS[from]}–${L} aprobadas`],
+    ['Use of English',cap(uoe),'#useofenglish',ul?.n?`${Math.round(100*ul.ok/ul.n)}% de aciertos en ${ul.n} ejercicios de ${L}`:`Sin ejercicios de ${L} todavía`],
+    ...(ex?[['Simulacros por partes',cap(exam),'#'+ex.id,`${ec} de ${et} partes de lectura y escucha practicadas`]]:[]),
+    ['Escribir y hablar',cap(prod),'#escritura',`${tot('write')} textos y ${tot('speak')} prácticas orales`]];
+  return {L,rows,ex,overall:cap(rows.reduce((a,r)=>a+r[1],0)/rows.length)}}
+const daysTo=d=>d?Math.ceil((new Date(d+'T12:00')-new Date())/864e5):null;
+VIEWS.ruta=el=>{const g=S.goal||{};const R=readiness();const dl=daysTo(g.date);const weak=[...R.rows].sort((a,b)=>a[1]-b[1])[0];
+  el.innerHTML=`<div class="head"><div class="col" style="gap:6px"><span class="eyebrow">Tu objetivo</span><h1>Ruta al ${esc(R.L||S.level)}</h1><p>Elige tu examen y la fecha. Medimos lo preparado que estás en cada destreza con lo que practicas en la app.</p></div></div>
+  <div class="card col"><div class="row" style="gap:10px;flex-wrap:wrap"><label class="col" style="gap:4px;flex:1;min-width:200px"><span class="small muted">Examen</span><select id="gex">${GOALS.map(([id,n])=>`<option value="${id}" ${id===(g.exam??'c1-advanced')?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+   <label class="col" style="gap:4px"><span class="small muted">Fecha del examen</span><input type="date" id="gdt" value="${esc(g.date||'')}"></label></div></div>
+  <div class="card col"><div class="row" style="justify-content:space-between;align-items:flex-end"><div class="col" style="gap:2px"><span class="small muted">Preparación estimada</span><span class="score">${R.overall}%</span></div>${dl!=null?`<div class="stat" style="text-align:right"><b>${dl>0?dl:0}</b><span>${dl>0?'días para el examen':'¡Es hoy o ya pasó!'}</span></div>`:''}</div>
+   <div class="bar"><i style="width:${R.overall}%"></i></div>
+   <div class="col" style="gap:12px;margin-top:6px">${R.rows.map(([n,p,h,d])=>`<a href="${h}" class="col" style="gap:4px;text-decoration:none;color:inherit"><div class="row" style="justify-content:space-between"><b>${n}</b><span class="mono small">${p}%</span></div><div class="bar"><i style="width:${p}%"></i></div><span class="small muted">${esc(d)}</span></a>`).join('')}</div></div>
+  <div class="card col"><h3>Tu siguiente paso</h3><p>Tu punto más flojo ahora es <b>${esc(weak[0].toLowerCase())}</b>. ${dl>0?`Con ${dl} días por delante, unos ${Math.max(15,Math.min(60,Math.round(3000/Math.max(dl,1))))} minutos al día te mantienen en camino.`:'Dedícale tu próxima sesión.'}</p><div><a class="btn pri" href="${weak[2]}">Practicar ${esc(weak[0].toLowerCase())}</a></div>
+  <p class="small muted">Es una estimación para orientarte, no una nota oficial. Para tu nota, haz el test completo en Progreso → Nivel.</p></div>`;
+  const saveG=()=>{S.goal={exam:el.querySelector('#gex').value,date:el.querySelector('#gdt').value};save();route()};
+  el.querySelector('#gex').onchange=saveG;el.querySelector('#gdt').onchange=saveG};
+
+/* --- En Hoy: tarjeta de la ruta --- */
+const _hoy6=VIEWS.hoy;VIEWS.hoy=el=>{_hoy6(el);const plan=el.querySelector('.plan');const anchor=plan?.closest('.card')||el.querySelector('.head');if(!anchor)return;
+  let html;if(!S.goal){html=`<a class="card col deck" href="#ruta" style="text-decoration:none;color:inherit;gap:6px"><span class="eyebrow">Nuevo</span><b>¿Te preparas un examen?</b><span class="small muted">Elige tu objetivo (C1, C2, IELTS…) y te decimos qué te falta y por dónde seguir.</span></a>`}
+  else{const R=readiness(),dl=daysTo(S.goal.date);const weak=[...R.rows].sort((a,b)=>a[1]-b[1])[0];
+    html=`<a class="card col deck" href="#ruta" style="text-decoration:none;color:inherit;gap:8px"><div class="row" style="justify-content:space-between"><b>Ruta al ${esc(R.L)}</b><span class="mono small">${R.overall}%${dl>0?` · ${dl} días`:''}</span></div><div class="bar"><i style="width:${R.overall}%"></i></div><span class="small muted">Siguiente: ${esc(weak[0].toLowerCase())}</span></a>`}
+  anchor.insertAdjacentHTML('afterend',html)};
+
+/* --- Navegación --- */
+const ex=SECTIONS.find(s=>s.id==='examenes');if(!ex.items.some(i=>i[0]==='useofenglish'))ex.items.unshift(['useofenglish','Entrenador Use of English','Word formation, transformaciones, cloze y collocations']);
+if(!ex.items.some(i=>i[0]==='c2-proficiency'))ex.items.splice(ex.items.findIndex(i=>i[0]==='c1-advanced')+1,0,['c2-proficiency','Cambridge C2 Proficiency']);
+const pg=SECTIONS.find(s=>s.id==='progreso');if(!pg.items.some(i=>i[0]==='ruta'))pg.items.unshift(['ruta','Ruta a tu examen','Objetivo, fecha y qué te falta']);
+if(typeof ICONS==='object'){ICONS.useofenglish=ICONS.useofenglish||ICONS['c1-advanced']||ICONS.gramatica;ICONS.ruta=ICONS.ruta||ICONS.nivel;ICONS['c2-proficiency']=ICONS['c2-proficiency']||ICONS['c1-advanced']}
+document.head.insertAdjacentHTML('beforeend','<style>button.lrow{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}.lrow .lt small{white-space:normal}.ugap{display:inline-block;min-width:70px;border-bottom:2px solid var(--accent);color:transparent}</style>');
+})();
+route();
+
 </script>
 <script>/* ============ Ajustes de la versión app (sin Claude) ============ */
 (function(){
@@ -2792,7 +3565,7 @@ route();
   const pr=SECTIONS.find(s=>s.id==='practicar');pr.items=pr.items.filter(i=>!AI.includes(i[0]));
   if(!HASAI)pr.items.find(i=>i[0]==='habla')[2]='Shadowing y preguntas con el micrófono';
   for(const id of AI)VIEWS[id]=el=>{location.replace('#practicar')};
-  const _h=VIEWS.hoy;VIEWS.hoy=el=>{_h(el);const a=el.querySelector('.plan a[href="#tutor"]');if(!a)return;const ok=(D().read||0)>=1;
+  const _h=VIEWS.hoy;VIEWS.hoy=el=>{_h(el);const a=el.querySelector('.plan a[href="#tutor"]');if(!a||HASAI)return;const ok=(D().read||0)>=1;
     a.href='#lectura';a.classList.toggle('ok',ok);a.querySelector('.chk').classList.toggle('on',ok);a.querySelector('.lt b').textContent='Lee un texto con audio';a.querySelector('.lt small').textContent='Lectura o noticia';
     const n=el.querySelectorAll('.plan a.ok').length,t=el.querySelectorAll('.plan a').length;const pill=el.querySelector('.plan')?.previousElementSibling?.querySelector('.pill');if(pill)pill.textContent=`${n}/${t}`;
     const c=el.querySelector('a.btn.big[href="#tutor"]');if(c){const nx=[...el.querySelectorAll('.plan a:not(.ok)')][0];if(nx){c.href=nx.getAttribute('href');c.textContent='Continuar: '+nx.querySelector('.lt b').textContent.toLowerCase()}}};
