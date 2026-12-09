@@ -3553,7 +3553,7 @@ const ex=SECTIONS.find(s=>s.id==='examenes');if(!ex.items.some(i=>i[0]==='useofe
 if(!ex.items.some(i=>i[0]==='c2-proficiency'))ex.items.splice(ex.items.findIndex(i=>i[0]==='c1-advanced')+1,0,['c2-proficiency','Cambridge C2 Proficiency']);
 const pg=SECTIONS.find(s=>s.id==='progreso');if(!pg.items.some(i=>i[0]==='ruta'))pg.items.unshift(['ruta','Ruta a tu examen','Objetivo, fecha y qué te falta']);
 if(typeof ICONS==='object'){ICONS.useofenglish=ICONS.useofenglish||ICONS['c1-advanced']||ICONS.gramatica;ICONS.ruta=ICONS.ruta||ICONS.nivel;ICONS['c2-proficiency']=ICONS['c2-proficiency']||ICONS['c1-advanced']}
-document.head.insertAdjacentHTML('beforeend','<style>button.lrow{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}.lrow .lt small{white-space:normal}.ugap{display:inline-block;min-width:70px;border-bottom:2px solid var(--accent);color:transparent}</style>');
+document.head.insertAdjacentHTML('beforeend','<style>input.gapi{width:104px!important;padding:3px 8px!important;height:32px;min-height:0!important}input.gapi.wide{width:min(260px,100%)!important}.gapw b{font-size:.75rem;opacity:.7}button.lrow{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}.lrow .lt small{white-space:normal}.ugap{display:inline-block;min-width:70px;border-bottom:2px solid var(--accent);color:transparent}</style>');
 })();
 route();
 
