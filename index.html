@@ -2964,7 +2964,7 @@ endeavour|esforzarse; empeño|We will endeavour to reply within 24 hours.
 enquire|informarse, preguntar|I am writing to enquire about the course.
 obtain|obtener (formal de get)|Further information can be obtained from reception.
 purchase|adquirir; compra (formal de buy)|Tickets may be purchased online.
-assist|ayudar (formal de help)|Our staff will be happy to assist you.
+notify|notificar, avisar (formal de tell)|Please notify us of any changes in writing.
 reside|residir (formal de live)|Applicants must reside in the EU.
 sufficient|suficiente (formal de enough)|There is insufficient evidence.
 prior to|antes de (formal)|Please arrive 30 minutes prior to departure.
@@ -3711,7 +3711,7 @@ if(!document.getElementById('lvchipcss'))document.head.insertAdjacentHTML('befor
 
 /* --- Repaso aleatorio: tarjetas mezcladas de todos los mazos del filtro elegido --- */
 (function(){const _v=VIEWS.vocabulario;VIEWS.vocabulario=el=>{_v(el);const go=el.querySelector('#go');if(!go)return;
-  go.insertAdjacentHTML('afterend','<button class="btn" id="rndgo">Aleatorio</button>');
+  go.insertAdjacentHTML('afterend','<button class="btn" id="rndgo">Aleatorio</button>');go.insertAdjacentHTML('beforebegin','<span style="flex-basis:100%;height:0"></span>');
   el.querySelector('#rndgo').onclick=()=>{const f=S.deckLv||'mine';
     const ok=d=>f==='all'||(f==='mine'?(d.own||String(d.id).startsWith('v:ai-')||String(d.lv).includes(S.level)):String(d.lv).includes(f));
     let pool=[...new Set(DECKS.filter(ok).flatMap(d=>d.cards.map(c=>c.id)))];if(pool.length<5)pool=Object.keys(CARDS);
@@ -3840,7 +3840,7 @@ const _xp=VIEWS.expresiones;VIEWS.expresiones=el=>{_xp(el);const tabs=el.querySe
     if(!vis.some(b=>b.classList.contains('on')))vis[0].click()})};
 
 /* Noticias: muestra cada versión con su nivel */
-if(!document.getElementById('lvcss'))document.head.insertAdjacentHTML('beforeend','<style id="lvcss">.lvchips{gap:6px;flex-wrap:wrap;align-items:center}.lvchips .pill{cursor:pointer;border:0}.lvchips .pill.on{background:var(--accent);color:#fff}.grid>[hidden],.tabs>[hidden],[data-lvsec][hidden],.lvempty[hidden]{display:none!important}</style>');
+if(!document.getElementById('lvcss'))document.head.insertAdjacentHTML('beforeend','<style id="lvcss">.mgrid .dn{display:flex;justify-content:center;white-space:nowrap;overflow:visible}input[type=password],input[type=date],input[type=email],input[type=number],input[type=search]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;color:inherit}input[type=date]{width:auto;min-height:42px}input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px;flex:none}.lvchips{gap:6px;flex-wrap:wrap;align-items:center}.lvchips .pill{cursor:pointer;border:0}.lvchips .pill.on{background:var(--accent);color:#fff}.grid>[hidden],.tabs>[hidden],[data-lvsec][hidden],.lvempty[hidden]{display:none!important}</style>');
 })();
 route();
 </script>
@@ -3862,7 +3862,7 @@ route();
       <form class="col" id="aif" style="gap:8px"><label for="aicode" class="small muted">Código familiar</label><input id="aicode" type="password" autocomplete="off" placeholder="${HASAI?'••••••••':'Escribe el código'}">
       <span class="perr small" id="aierr" hidden></span>
       <div class="row"><button class="btn pri" type="submit">${HASAI?'Cambiar código':'Activar'}</button>${HASAI?'<button class="btn" type="button" id="aioff">Desactivar en este dispositivo</button>':''}</div></form>
-      ${HASAI&&window.SPANGLISH_VOICE?`<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><label class="row" style="justify-content:space-between"><span><b>Voces naturales</b><div class="small muted">Audios con voces reales de IA en escuchas, diálogos y exámenes.</div></span><input type="checkbox" id="vnat" ${window.SPANGLISH_VOICE.get().natural?'checked':''}></label>
+      ${HASAI&&window.SPANGLISH_VOICE?`<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:12px"><label class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:center"><span><b>Voces naturales</b><div class="small muted">Audios con voces reales de IA en escuchas, diálogos y exámenes.</div></span><input type="checkbox" id="vnat" ${window.SPANGLISH_VOICE.get().natural?'checked':''}></label>
        <label class="row" style="justify-content:space-between"><span><b>Acentos</b></span><select id="vacc" style="width:auto">${[['mix','Variados, como en el examen'],['gb','Británico'],['us','Americano'],['au','Australiano']].map(([v,l])=>`<option value="${v}" ${window.SPANGLISH_VOICE.get().accent===v?'selected':''}>${l}</option>`).join('')}</select></label>
        <div class="row"><button class="btn sm" type="button" id="vtest">Probar voz</button><span class="small muted">${window.SPANGLISH_VOICE.quotaLeft?.()===false?'Las voces naturales de hoy están agotadas (cuota gratuita de Google). Vuelven mañana.':'Se usan en las escuchas, diálogos, noticias y exámenes.'}</span></div></div>`:''}
       <p class="small muted">Lo que escribes a la IA se envía a Google Gemini para generar la respuesta. No escribas datos personales.</p></div>`);
