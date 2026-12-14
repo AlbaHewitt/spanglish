@@ -304,7 +304,7 @@ window.SPANGLISH_APP=true;
   const downloads={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}};
   /* IA: Gemini a través del servidor intermedio, con el código familiar guardado en este dispositivo */
   let ai={};try{ai=JSON.parse(localStorage.getItem('spg-ai')||'{}')}catch(e){}
-  const AI_URL=ai.url||'https://spanglish-ai.hewitt-alba.workers.dev/';
+  const AI_URL=ai.url||'https://spanglish-ai.ahm-apps.workers.dev/';
   const okURL=/^(https:\/\/|http:\/\/localhost[:/])/.test(AI_URL);
   window.SPANGLISH_AI={url:AI_URL,code:ai.code||'',ok:okURL};
   const callAI=async(prompt,tier,code)=>{let r;
