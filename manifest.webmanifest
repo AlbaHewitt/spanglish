@@ -9,7 +9,7 @@
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#F3F5FA",
+ "background_color": "#FFFFFF",
  "theme_color": "#FFFFFF",
  "categories": [
   "education"
